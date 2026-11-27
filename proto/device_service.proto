@@ -14,6 +14,22 @@ message DeviceItem {
     string sim_phone_number = 3;
     bool status = 4;
     string user_id = 5; // UUID del usuario asignado (via instalacion activa), vacio si no tiene
+    // Vehiculo de la instalacion activa; vacios si no tiene. model (campo 2) es el modelo del GPS, no del vehiculo.
+    string plate = 6;
+    string vehicle_make = 7;
+    string vehicle_model = 8;
+    string tenant_slug = 9;
+}
+
+message ListTenantsRequest {}
+
+message TenantItem {
+    string slug = 1;
+    string notifications_api_key = 2; // X-API-Key del servicio de notificaciones push; vacio si no tiene
+}
+
+message ListTenantsResponse {
+    repeated TenantItem tenants = 1; // solo tenants activos
 }
 
 message ListDevicesResponse {
@@ -40,4 +56,5 @@ service DeviceService {
     rpc ListDevicesSimple  (ListDevicesRequest)      returns (ListDevicesResponse);
     rpc CheckIMEIExists    (CheckIMEIRequest)         returns (CheckIMEIResponse);
     rpc BatchCheckIMEIs    (BatchCheckIMEIsRequest)   returns (BatchCheckIMEIsResponse);
+    rpc ListTenants        (ListTenantsRequest)       returns (ListTenantsResponse);
 }
