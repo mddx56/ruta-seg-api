@@ -15,6 +15,7 @@ const (
 type DeviceOwner struct {
 	VehicleID string `json:"vehicle_id"`
 	UserID    string `json:"user_id"`
+	TenantID  string `json:"tenant_id"`
 }
 
 // DeviceOwnerCache cachea a qué vehículo/usuario pertenece un IMEI.

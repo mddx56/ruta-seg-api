@@ -10,6 +10,7 @@ import (
 // RouteFare - Tarifa vigente por vuelta completada en una Route
 type RouteFare struct {
 	ID uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 
 	RouteID uuid.UUID `gorm:"type:uuid;not null;index" json:"route_id"`
 	Route   *Route    `gorm:"foreignKey:RouteID" json:"route,omitempty"`

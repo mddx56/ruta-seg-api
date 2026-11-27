@@ -7,6 +7,7 @@ import (
 
 type Geofence struct {
 	ID          uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 	Name        string    `gorm:"type:varchar(120);not null" json:"name"`
 	
 	Type        string    `gorm:"type:varchar(20);not null" json:"type"` // "CIRCLE" o "POLYGON"

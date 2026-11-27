@@ -10,6 +10,7 @@ import (
 // Lap - Una vuelta de un micro sobre su Route, delimitada por el cruce del checkpoint de la ruta
 type Lap struct {
 	ID uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 
 	VehicleID uuid.UUID `gorm:"type:uuid;not null;index" json:"vehicle_id"`
 	Vehicle   *Vehicle  `gorm:"foreignKey:VehicleID" json:"vehicle,omitempty"`

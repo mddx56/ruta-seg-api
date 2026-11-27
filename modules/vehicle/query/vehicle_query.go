@@ -12,7 +12,7 @@ import (
 
 type Vehicle struct {
 	ID            uuid.UUID                     `json:"id"`
-	Placa         string                        `json:"placa"`
+	Placa         *string                       `json:"placa"`
 	Description   *string                       `json:"description,omitempty"`
 	Year          *int                          `json:"year,omitempty"`
 	KmLiter       *float64                      `json:"km_liter,omitempty"`
@@ -32,7 +32,7 @@ type Vehicle struct {
 func (v *Vehicle) ToResponse() dto.VehicleResponse {
 	resp := dto.VehicleResponse{
 		ID:          v.ID,
-		Placa:       v.Placa,
+		Placa:       entities.Vehicle{Placa: v.Placa}.PlateText(),
 		Description: v.Description,
 		Year:        v.Year,
 		KmLiter:     v.KmLiter,

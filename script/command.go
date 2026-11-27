@@ -1,7 +1,10 @@
 package script
 
 import (
+	"context"
+
 	_ "github.com/Caknoooo/go-gin-clean-starter/database/migrations"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"log"
 	"os"
 	"strconv"
@@ -14,7 +17,8 @@ import (
 )
 
 func Commands(injector *do.Injector) bool {
-	db := do.MustInvokeNamed[*gorm.DB](injector, constants.DB)
+	// Los comandos de consola (migraciones, rollbacks, scripts) operan sobre toda la plataforma.
+	db := do.MustInvokeNamed[*gorm.DB](injector, constants.DB).WithContext(tenant.WithPlatformScope(context.Background()))
 
 	var scriptName string
 	var migrationName string

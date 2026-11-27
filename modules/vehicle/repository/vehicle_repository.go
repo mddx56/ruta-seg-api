@@ -5,6 +5,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/google/uuid"
 	"github.com/samber/do"
 	"gorm.io/gorm"
@@ -48,7 +49,12 @@ func (r *vehicleRepository) Update(ctx context.Context, vehicle *entities.Vehicl
 }
 
 func (r  *vehicleRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Exec("UPDATE " + r.db.Statement.Table + " SET status = NOT status WHERE id = ?", id).Error
+	filter, filterArgs, err := tenant.SQLFilter(ctx, "vehicles.tenant_id")
+	if err != nil {
+		return err
+	}
+	args := append([]any{id}, filterArgs...)
+	return r.db.WithContext(ctx).Exec("UPDATE vehicles SET status = NOT status WHERE id = ?"+filter, args...).Error
 }
 
 func (r *vehicleRepository) FindAll(ctx context.Context) ([]entities.Vehicle, error) {
@@ -72,7 +78,7 @@ func (r *vehicleRepository) FindAllSimple(ctx context.Context, available bool) (
 
 	if available {
 		var occupiedVehicleIDs []uuid.UUID
-		r.db.Table("device_installations").
+		r.db.WithContext(ctx).Table("device_installations").
 			Where("removed_at IS NULL AND status = ?", true).
 			Pluck("vehicle_id", &occupiedVehicleIDs)
 

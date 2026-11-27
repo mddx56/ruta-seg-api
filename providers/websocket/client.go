@@ -31,6 +31,9 @@ type Client struct {
 	// User identifier for routing
 	UserID string
 
+	// TenantID del token: un admin solo recibe eventos de este tenant.
+	TenantID string
+
 	// Role, if needed
 	Role string
 

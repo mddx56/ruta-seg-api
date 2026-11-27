@@ -16,7 +16,7 @@ type (
 		TimeEnd     *time.Time `json:"time_end"`
 		DaysOfWeek  int        `json:"days_of_week"` 
 		IsActive    bool       `json:"is_active"`
-		CreatedByID uuid.UUID  `json:"created_by_id" binding:"required"`
+		CreatedByID uuid.UUID  `json:"created_by_id"` // se ignora: lo fija el controller con el usuario autenticado
 	}
 
 	AlarmRuleResponse struct {

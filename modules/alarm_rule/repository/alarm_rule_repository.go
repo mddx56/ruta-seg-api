@@ -23,7 +23,8 @@ func NewAlarmRuleRepository(db *gorm.DB) AlarmRuleRepository {
 }
 
 func (r *alarmRuleRepository) Create(ctx context.Context, alarmRule *entities.AlarmRule) error {
-	return r.db.WithContext(ctx).Create(alarmRule).Error
+	// Omit evita que GORM inserte dispositivos inexistentes (upsert): solo se guardan las filas de la relación.
+	return r.db.WithContext(ctx).Omit("Devices.*").Create(alarmRule).Error
 }
 
 func (r *alarmRuleRepository) FindAll(ctx context.Context) ([]entities.AlarmRule, error) {

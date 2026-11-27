@@ -21,11 +21,11 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	appVersionRoutes := server.Group("/api/app-version")
 	{
-		appVersionRoutes.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdmin(jwtService), appVersionController.Create)
+		appVersionRoutes.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), appVersionController.Create)
 		appVersionRoutes.GET("/latest", appVersionController.GetLatestVersion)
 		appVersionRoutes.GET("", appVersionController.GetAll)
 		appVersionRoutes.GET("/:id", appVersionController.GetById)
-		appVersionRoutes.PUT("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdmin(jwtService), appVersionController.Update)
-		appVersionRoutes.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdmin(jwtService), appVersionController.ChangeStatus)
+		appVersionRoutes.PUT("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), appVersionController.Update)
+		appVersionRoutes.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), appVersionController.ChangeStatus)
 	}
 }

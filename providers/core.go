@@ -85,14 +85,27 @@ func RegisterDependencies(injector *do.Injector) {
 	// WebSocket Service
 	do.Provide(injector, func(i *do.Injector) (websocket.WebsocketService, error) {
 		hub := websocket.NewHub()
-		wsService := websocket.NewWebsocketService(hub)
+
+		var liveness redisProvider.DeviceLivenessCache
+		redisSvc, redisErr := do.InvokeNamed[redisProvider.RedisService](i, "Redis")
+		if redisErr == nil {
+			liveness = redisProvider.NewDeviceLivenessCache(redisSvc)
+		}
+
+		wsService := websocket.NewWebsocketService(hub, liveness)
 		// Run hub in background
 		go wsService.RunHub()
 
 		// Si Redis está disponible, escucha el canal de eventos de rutas y los reenvía
 		// al hub local (así el canal público de WS funciona igual con varias instancias).
-		if redisSvc, err := do.InvokeNamed[redisProvider.RedisService](i, "Redis"); err == nil {
+		if redisErr == nil {
 			go websocket.StartRouteEventSubscriber(context.Background(), redisSvc, hub)
+
+			// Detecta en tiempo real cuando un dispositivo deja de reportar posición
+			// (ver DeviceLivenessCache) y reenvía el último DEVICE_UPDATED con
+			// category "offline", sin barrer la flota.
+			ownerCache := redisProvider.NewDeviceOwnerCache(redisSvc)
+			go websocket.StartOfflineWatcher(context.Background(), redisSvc, liveness, ownerCache, hub)
 		}
 
 		return wsService, nil

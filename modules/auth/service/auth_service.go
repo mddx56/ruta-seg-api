@@ -22,6 +22,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/google/uuid"
@@ -190,7 +191,7 @@ func (s *authService) GoogleCallback(ctx context.Context, code string) (dto.Toke
 		return dto.TokenResponse{}, dto.ErrUserBlocked
 	}
 
-	accessToken := s.jwtService.GenerateAccessToken(user.ID.String(), user.Role)
+	accessToken := s.jwtService.GenerateAccessToken(user.ID.String(), user.Role, user.TenantID.String())
 	refreshTokenString, expiresAt := s.jwtService.GenerateRefreshToken()
 
 	refreshTokenEntity := entities.RefreshToken{
@@ -399,7 +400,7 @@ func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (
 		}
 	}
 
-	accessToken := s.jwtService.GenerateAccessToken(user.ID.String(), user.Role)
+	accessToken := s.jwtService.GenerateAccessToken(user.ID.String(), user.Role, user.TenantID.String())
 	refreshTokenString, expiresAt := s.jwtService.GenerateRefreshToken()
 
 	refreshToken := entities.RefreshToken{
@@ -453,7 +454,9 @@ func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (
 }
 
 func (s *authService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequest) (dto.TokenResponse, error) {
-	refreshToken, err := s.refreshTokenRepository.FindByToken(ctx, s.db, req.RefreshToken)
+	// El refresh token es la credencial y el cliente puede no mandar X-Tenant:
+	// se busca sin filtro y el tenant sale del usuario dueño del token.
+	refreshToken, err := s.refreshTokenRepository.FindByToken(tenant.WithPlatformScope(ctx), s.db, req.RefreshToken)
 	if err != nil {
 		return dto.TokenResponse{}, dto.ErrRefreshTokenNotFound
 	}
@@ -466,7 +469,7 @@ func (s *authService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 		return dto.TokenResponse{}, dto.ErrUserBlocked
 	}
 
-	accessToken := s.jwtService.GenerateAccessToken(refreshToken.UserID.String(), refreshToken.User.Role)
+	accessToken := s.jwtService.GenerateAccessToken(refreshToken.UserID.String(), refreshToken.User.Role, refreshToken.User.TenantID.String())
 	newRefreshTokenString, expiresAt := s.jwtService.GenerateRefreshToken()
 
 	err = s.refreshTokenRepository.DeleteByToken(ctx, s.db, req.RefreshToken)
@@ -630,7 +633,7 @@ func (s *authService) SendPasswordReset(ctx context.Context, req dto.SendPasswor
 		return userDto.ErrEmailNotFound
 	}
 
-	resetToken := s.jwtService.GenerateAccessToken(user.ID.String(), "password_reset")
+	resetToken := s.jwtService.GenerateAccessToken(user.ID.String(), constants.TOKEN_ROLE_PASSWORD_RESET, user.TenantID.String())
 
 	frontendURL := os.Getenv("FRONTEND_URL")
 	resetLink := fmt.Sprintf("%s/reset-password?token=%s", frontendURL, resetToken)
@@ -682,10 +685,20 @@ func (s *authService) ResetPassword(ctx context.Context, req dto.ResetPasswordRe
 	if err != nil || !token.Valid {
 		return dto.ErrPasswordResetToken
 	}
+	if role, roleErr := s.jwtService.GetRoleByToken(req.Token); roleErr != nil || role != constants.TOKEN_ROLE_PASSWORD_RESET {
+		return dto.ErrPasswordResetToken
+	}
 
 	userId, err := s.jwtService.GetUserIDByToken(req.Token)
 	if err != nil {
 		return dto.ErrPasswordResetToken
+	}
+
+	// El enlace llega sin sesión: el tenant sale del token, no del request.
+	if tokenTenantID, _ := s.jwtService.GetTenantIDByToken(req.Token); tokenTenantID != "" {
+		if parsed, parseErr := uuid.Parse(tokenTenantID); parseErr == nil {
+			ctx = tenant.WithTenant(ctx, parsed)
+		}
 	}
 
 	user, err := s.userRepository.GetUserById(ctx, s.db, userId)

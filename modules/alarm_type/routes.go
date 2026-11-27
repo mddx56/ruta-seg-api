@@ -1,6 +1,8 @@
 package alarm_type
 
 import (
+	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
+	auth_service "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_type/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_type/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_type/service"
@@ -30,9 +32,11 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	alarmTypeController := do.MustInvoke[controller.AlarmTypeController](injector)
 
-	alarmTypeRoutes := server.Group("/api/alarm_types")
+	jwtService := do.MustInvokeNamed[auth_service.JWTService](injector, constants.JWTService)
+
+	alarmTypeRoutes := server.Group("/api/alarm_types", middlewares.Authenticate(jwtService))
 	{
-		alarmTypeRoutes.POST("", alarmTypeController.Create)
+		alarmTypeRoutes.POST("", middlewares.AuthorizeAdmin(jwtService), alarmTypeController.Create)
 		alarmTypeRoutes.GET("", alarmTypeController.FindAll)
 	}
 }

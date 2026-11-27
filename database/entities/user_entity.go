@@ -9,16 +9,17 @@ import (
 
 type User struct {
 	ID         uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 	Name       string    `gorm:"type:varchar(100);not null" json:"name"`
-	Username   *string   `gorm:"type:varchar(36);uniqueIndex" json:"username"`
-	Email      string    `gorm:"type:varchar(255);uniqueIndex;not null" json:"email"`
+	Username   *string   `gorm:"type:varchar(36)" json:"username"`
+	Email      string    `gorm:"type:varchar(255);not null" json:"email"`
 	TelpNumber string    `gorm:"type:varchar(20);index" json:"telp_number"`
 	Password   string    `gorm:"type:varchar(255);not null" json:"password"`
 	Role       string    `gorm:"type:varchar(50);not null;default:'user'" json:"role"`
 	ImageUrl   string    `gorm:"type:varchar(255)" json:"image_url"`
 	IsVerified bool      `gorm:"default:false" json:"is_verified"`
 	IsBlocked  bool      `gorm:"default:false" json:"is_blocked"`
-	GoogleID   *string   `gorm:"type:varchar(255);uniqueIndex" json:"-"`
+	GoogleID   *string   `gorm:"type:varchar(255)" json:"-"`
 
 	Groups []Group `gorm:"foreignKey:UserID" json:"groups,omitempty"`
 

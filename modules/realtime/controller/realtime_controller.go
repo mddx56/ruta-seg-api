@@ -7,6 +7,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
 	"github.com/gin-gonic/gin"
 	gorillaWs "github.com/gorilla/websocket"
@@ -72,10 +73,20 @@ func (c *realtimeController) ServeWS(ctx *gin.Context) {
 
 	role, _ := c.jwtService.GetRoleByToken(tokenString)
 
+	// Tokens previos a la multi-tenencia no traen tenant: se usa el que resolvió el
+	// middleware para este request (tenant por defecto salvo dominio configurado).
+	tenantID, _ := c.jwtService.GetTenantIDByToken(tokenString)
+	if tenantID == "" {
+		if resolved, ok := tenant.FromContext(ctx.Request.Context()); ok {
+			tenantID = resolved.String()
+		}
+	}
+
 	client := &websocket.Client{
 		Hub:               c.wsService.GetHub(),
 		Conn:              conn,
 		UserID:            userID,
+		TenantID:          tenantID,
 		Role:              role,
 		AllowedVehicleIDs: parseVehicleIDsFilter(ctx.Query("vehicle_ids")),
 		Send:              make(chan []byte, 256),
@@ -117,9 +128,18 @@ func (c *realtimeController) ServePublicWS(ctx *gin.Context) {
 		return
 	}
 
-	topic := websocket.TopicAll
+	// Canal sin login: el tenant sale del Origin/Host (o el por defecto) vía ResolveTenant.
+	var topic string
+	if resolved, ok := tenant.FromContext(ctx.Request.Context()); ok {
+		topic = websocket.TopicAllFor(resolved.String())
+	}
 	if routeID := ctx.Query("route_id"); routeID != "" {
 		topic = "route:" + routeID
+	}
+	if topic == "" {
+		_ = conn.WriteMessage(gorillaWs.CloseMessage, gorillaWs.FormatCloseMessage(4003, "TENANT_NOT_RESOLVED"))
+		conn.Close()
+		return
 	}
 
 	client := &websocket.Client{

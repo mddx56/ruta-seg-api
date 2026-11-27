@@ -25,10 +25,11 @@ func RegisterRoutes(router *gin.Engine, injector *do.Injector) {
 	// Define routes
 	modelGroup := router.Group("/api/models")
 	{
-		modelGroup.POST("", modelController.Create)
+		modelGroup.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), modelController.Create)
 		modelGroup.GET("", modelController.FindAll)
 		modelGroup.GET("/:id", modelController.FindByID)
-		modelGroup.PUT("/:id", modelController.Update)
-		modelGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), modelController.ChangeStatus)
+		// Catálogo global: editarlo afecta a todos los tenants.
+		modelGroup.PUT("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), modelController.Update)
+		modelGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), modelController.ChangeStatus)
 	}
 }

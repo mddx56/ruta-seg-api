@@ -16,10 +16,12 @@ const (
 	MESSAGE_INTERNAL_SERVER_ERROR    = "Ocurrió un error interno al procesar la solicitud"
 	MESSAGE_FAILED_DUPLICATE_PLACA   = "Ya existe un vehículo registrado con esta placa"
 	MESSAGE_FAILED_DUPLICATE_CHASSIS = "Ya existe un vehículo registrado con este número de chasis"
+	MESSAGE_FAILED_PLATE_REQUIRED    = "La placa es obligatoria"
+	MESSAGE_FAILED_CHASSIS_REQUIRED  = "El número de chasis es obligatorio"
 )
 
 type VehicleCreateRequest struct {
-	Placa       string    `json:"placa" binding:"required"`
+	Placa       string    `json:"placa"` // obligatoria según la regla del tenant (vehicle.plate_required)
 	Description *string   `json:"description"`
 	Year        *int      `json:"year"`
 	KmLiter     *float64  `json:"km_liter"`

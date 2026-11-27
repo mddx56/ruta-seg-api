@@ -155,7 +155,7 @@ func (c *vehicleController) FindAll(ctx *gin.Context) {
 		return
 	}
 
-	vehicles, total, err := pagination.PaginatedQueryWithIncludable[query.Vehicle](c.db, filter)
+	vehicles, total, err := pagination.PaginatedQueryWithIncludable[query.Vehicle](c.db.WithContext(ctx.Request.Context()), filter)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
 		return

@@ -12,16 +12,19 @@ import (
 )
 
 type JWTService interface {
-	GenerateAccessToken(userId string, role string) string
+	GenerateAccessToken(userId string, role string, tenantID string) string
 	GenerateRefreshToken() (string, time.Time)
 	ValidateToken(token string) (*jwt.Token, error)
 	GetUserIDByToken(token string) (string, error)
 	GetRoleByToken(token string) (string, error)
+	// GetTenantIDByToken devuelve "" en tokens emitidos antes de la multi-tenencia.
+	GetTenantIDByToken(token string) (string, error)
 }
 
 type jwtCustomClaim struct {
-	UserID string `json:"user_id"`
-	Role   string `json:"role"`
+	UserID   string `json:"user_id"`
+	Role     string `json:"role"`
+	TenantID string `json:"tenant_id"`
 	jwt.RegisteredClaims
 }
 
@@ -49,10 +52,11 @@ func getSecretKey() string {
 	return secretKey
 }
 
-func (j *jwtService) GenerateAccessToken(userId string, role string) string {
+func (j *jwtService) GenerateAccessToken(userId string, role string, tenantID string) string {
 	claims := jwtCustomClaim{
 		userId,
 		role,
+		tenantID,
 		jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(j.accessExpiry)),
 			Issuer:    j.issuer,
@@ -119,4 +123,18 @@ func (j *jwtService) GetRoleByToken(token string) (string, error) {
 	}
 	role := fmt.Sprintf("%v", claims["role"])
 	return role, nil
+}
+
+func (j *jwtService) GetTenantIDByToken(token string) (string, error) {
+	tToken, err := j.ValidateToken(token)
+	if err != nil {
+		return "", err
+	}
+
+	claims, ok := tToken.Claims.(jwt.MapClaims)
+	if !ok {
+		return "", fmt.Errorf("formato de claims inválido")
+	}
+	tenantID, _ := claims["tenant_id"].(string)
+	return tenantID, nil
 }

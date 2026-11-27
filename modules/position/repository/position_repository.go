@@ -2,12 +2,12 @@ package repository
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"strings"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -116,16 +116,52 @@ func (r *positionRepository) updatePositionCache(ctx context.Context, p *entitie
 
 // --- lecturas ---
 
+// ensureTenantDevice valida que el IMEI sea de un dispositivo del tenant:
+// positions, device_last_positions y Redis no tienen tenant_id.
+func (r *positionRepository) ensureTenantDevice(ctx context.Context, imei string) error {
+	if tenant.IsPlatform(ctx) {
+		return nil
+	}
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&entities.Device{}).Where("imei = ?", imei).Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+// tenantDeviceCondition restringe filas de positions a los dispositivos del tenant.
+func tenantDeviceCondition(ctx context.Context) (string, []any, error) {
+	filter, args, err := tenant.SQLFilter(ctx, "d.tenant_id")
+	if err != nil {
+		return "", nil, err
+	}
+	if filter == "" {
+		return "TRUE", nil, nil
+	}
+	return "EXISTS (SELECT 1 FROM devices d WHERE d.imei = positions.device_id" + filter + ")", args, nil
+}
+
 func (r *positionRepository) FindByID(ctx context.Context, id uint64) (entities.Position, error) {
 	var position entities.Position
-	err := r.db.WithContext(ctx).
+	condition, args, err := tenantDeviceCondition(ctx)
+	if err != nil {
+		return position, err
+	}
+	err = r.db.WithContext(ctx).
 		Preload("Device").
+		Where(condition, args...).
 		First(&position, id).Error
 	return position, err
 }
 
 func (r *positionRepository) FindByIMEI(ctx context.Context, imei string) ([]entities.Position, error) {
 	var positions []entities.Position
+	if err := r.ensureTenantDevice(ctx, imei); err != nil {
+		return nil, err
+	}
 	err := r.db.WithContext(ctx).
 		Where("device_id = ?", imei).
 		Order("server_time DESC").
@@ -134,6 +170,10 @@ func (r *positionRepository) FindByIMEI(ctx context.Context, imei string) ([]ent
 }
 
 func (r *positionRepository) FindLastByIMEI(ctx context.Context, imei string) (entities.Position, error) {
+	if err := r.ensureTenantDevice(ctx, imei); err != nil {
+		return entities.Position{}, err
+	}
+
 	// 1. Redis
 	if r.cache != nil {
 		if pos, ok, _ := r.cache.Get(ctx, imei); ok {
@@ -171,6 +211,9 @@ func (r *positionRepository) FindByIMEIAndDate(ctx context.Context, imei string,
 	startOfDay := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
 	endOfDay := startOfDay.Add(24 * time.Hour)
 
+	if err := r.ensureTenantDevice(ctx, imei); err != nil {
+		return nil, err
+	}
 	err := r.db.WithContext(ctx).
 		Where("device_id = ?", imei).
 		Where("server_time >= ?", startOfDay).
@@ -181,11 +224,18 @@ func (r *positionRepository) FindByIMEIAndDate(ctx context.Context, imei string,
 }
 
 func (r *positionRepository) Delete(ctx context.Context, id uint64) error {
-	return r.db.WithContext(ctx).Delete(&entities.Position{}, id).Error
+	condition, args, err := tenantDeviceCondition(ctx)
+	if err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Where(condition, args...).Delete(&entities.Position{}, id).Error
 }
 
 func (r *positionRepository) FindForHistory(ctx context.Context, imei string, start, end time.Time) ([]entities.Position, error) {
 	var positions []entities.Position
+	if err := r.ensureTenantDevice(ctx, imei); err != nil {
+		return nil, err
+	}
 	err := r.db.WithContext(ctx).
 		Select("id, latitude, longitude, speed, device_time, attributes").
 		Where("device_id = ? AND device_time >= ? AND device_time < ?", imei, start, end).
@@ -195,12 +245,34 @@ func (r *positionRepository) FindForHistory(ctx context.Context, imei string, st
 }
 
 func (r *positionRepository) FindLastPositions(ctx context.Context) ([]entities.Position, error) {
+	// Redis y device_last_positions guardan todos los tenants: se recorta al set de IMEIs del tenant.
+	var tenantIMEIs map[string]struct{}
+	if !tenant.IsPlatform(ctx) {
+		var imeis []string
+		if err := r.db.WithContext(ctx).Model(&entities.Device{}).Pluck("imei", &imeis).Error; err != nil {
+			return nil, err
+		}
+		tenantIMEIs = make(map[string]struct{}, len(imeis))
+		for _, imei := range imeis {
+			tenantIMEIs[imei] = struct{}{}
+		}
+	}
+	belongsToTenant := func(imei string) bool {
+		if tenantIMEIs == nil {
+			return true
+		}
+		_, ok := tenantIMEIs[imei]
+		return ok
+	}
+
 	// 1. Redis
 	if r.cache != nil {
 		if cached, err := r.cache.GetAll(ctx); err == nil && len(cached) > 0 {
 			positions := make([]entities.Position, 0, len(cached))
 			for _, c := range cached {
-				positions = append(positions, cachedToPosition(c))
+				if belongsToTenant(c.IMEI) {
+					positions = append(positions, cachedToPosition(c))
+				}
 			}
 			return positions, nil
 		}
@@ -213,6 +285,9 @@ func (r *positionRepository) FindLastPositions(ctx context.Context) ([]entities.
 	}
 	positions := make([]entities.Position, 0, len(caches))
 	for _, cache := range caches {
+		if !belongsToTenant(cache.IMEI) {
+			continue
+		}
 		positions = append(positions, entities.Position{
 			Imei:       cache.IMEI,
 			Latitude:   cache.Latitude,
@@ -307,13 +382,17 @@ type vehicleInstallRow struct {
 // y posiciones desde Redis, con fallback a device_last_positions.
 func (r *positionRepository) FindLastPositionsByVehicles(ctx context.Context) ([]VehicleLastPosition, error) {
 	var installs []vehicleInstallRow
+	tenantFilter, args, err := tenant.SQLFilter(ctx, "di.tenant_id")
+	if err != nil {
+		return nil, err
+	}
 	if err := r.db.WithContext(ctx).Raw(`
-		SELECT di.vehicle_id::text, v.placa, di.imei
+		SELECT di.vehicle_id::text, COALESCE(v.placa, '') AS placa, di.imei
 		FROM device_installations di
 		JOIN vehicles v ON v.id = di.vehicle_id
-		WHERE di.removed_at IS NULL
-		ORDER BY v.placa ASC
-	`).Scan(&installs).Error; err != nil {
+		WHERE di.removed_at IS NULL`+tenantFilter+`
+		ORDER BY v.placa ASC NULLS LAST
+	`, args...).Scan(&installs).Error; err != nil {
 		return nil, err
 	}
 	if len(installs) == 0 {
@@ -352,14 +431,19 @@ func (r *positionRepository) FindLastPositionsByVehicles(ctx context.Context) ([
 // FindLastPositionByVehicle obtiene la última posición de UN vehículo específico.
 func (r *positionRepository) FindLastPositionByVehicle(ctx context.Context, vehicleID uuid.UUID) (VehicleLastPosition, error) {
 	var inst vehicleInstallRow
-	if err := r.db.WithContext(ctx).Raw(fmt.Sprintf(`
-		SELECT di.vehicle_id::text, v.placa, di.imei
+	tenantFilter, tenantArgs, err := tenant.SQLFilter(ctx, "di.tenant_id")
+	if err != nil {
+		return VehicleLastPosition{}, err
+	}
+	args := append([]any{vehicleID}, tenantArgs...)
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT di.vehicle_id::text, COALESCE(v.placa, '') AS placa, di.imei
 		FROM device_installations di
 		JOIN vehicles v ON v.id = di.vehicle_id
-		WHERE di.vehicle_id = '%s'
-		  AND di.removed_at IS NULL
+		WHERE di.vehicle_id = ?
+		  AND di.removed_at IS NULL`+tenantFilter+`
 		LIMIT 1
-	`, vehicleID.String())).Scan(&inst).Error; err != nil {
+	`, args...).Scan(&inst).Error; err != nil {
 		return VehicleLastPosition{}, err
 	}
 	if inst.IMEI == "" {

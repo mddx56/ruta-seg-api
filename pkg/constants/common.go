@@ -4,11 +4,18 @@ const (
 	ENUM_ROLE_ADMIN    = "admin"
 	ENUM_ROLE_USER     = "user"
 	ENUM_ROLE_INSTALLER = "installer"
+	// ENUM_ROLE_SUPER_ADMIN opera la plataforma (alta de tenants y sus reglas).
+	// Nunca se asigna desde los endpoints de usuarios: solo por base de datos.
+	ENUM_ROLE_SUPER_ADMIN = "super_admin"
+	// TOKEN_ROLE_PASSWORD_RESET marca el JWT del enlace de reset: solo sirve para
+	// ResetPassword y Authenticate lo rechaza como sesión.
+	TOKEN_ROLE_PASSWORD_RESET = "password_reset"
 
 	// Literales (para mostrar en UI)
-	ENUM_ROLE_ADMIN_LITERAL     = "Administrador"
-	ENUM_ROLE_USER_LITERAL      = "Usuario"
-	ENUM_ROLE_INSTALLER_LITERAL = "Instalador"
+	ENUM_ROLE_ADMIN_LITERAL       = "Administrador"
+	ENUM_ROLE_USER_LITERAL        = "Usuario"
+	ENUM_ROLE_INSTALLER_LITERAL   = "Instalador"
+	ENUM_ROLE_SUPER_ADMIN_LITERAL = "Super administrador"
 
 	ENUM_RUN_PRODUCTION = "production"
 	ENUM_RUN_TESTING    = "testing"
@@ -51,6 +58,8 @@ func RoleLiteral(role string) string {
 		return ENUM_ROLE_INSTALLER_LITERAL
 	case ENUM_ROLE_USER:
 		return ENUM_ROLE_USER_LITERAL
+	case ENUM_ROLE_SUPER_ADMIN:
+		return ENUM_ROLE_SUPER_ADMIN_LITERAL
 	default:
 		return role
 	}

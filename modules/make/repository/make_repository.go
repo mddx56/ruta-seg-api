@@ -43,7 +43,7 @@ func (r *makeRepository) Update(ctx context.Context, make *entities.Make) error 
 }
 
 func (r  *makeRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Exec("UPDATE " + r.db.Statement.Table + " SET status = NOT status WHERE id = ?", id).Error
+	return r.db.WithContext(ctx).Exec("UPDATE makes SET status = NOT status WHERE id = ?", id).Error
 }
 
 func (r *makeRepository) FindAll(ctx context.Context) ([]entities.Make, error) {

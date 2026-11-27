@@ -7,6 +7,7 @@ import (
 
 type Group struct {
 	ID          uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 	Name        string    `gorm:"type:varchar(100);not null" json:"name"`
 	Description *string   `gorm:"type:text" json:"description,omitempty"`
 

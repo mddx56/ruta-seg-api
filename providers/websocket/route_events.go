@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 )
 
@@ -14,15 +15,23 @@ import (
 // importar a qué instancia esté conectado cada cliente.
 const RouteEventsChannel = "micros:route-events"
 
-// TopicAll agrupa los eventos de todas las rutas, útil para un mapa público con varias líneas.
+// TopicAll agrupa los eventos de todas las rutas de un tenant (ver TopicAllFor),
+// útil para un mapa público con varias líneas.
 const TopicAll = "route:all"
+
+// TopicAllFor es el topic "todas las rutas" de un tenant: sin esto, la pantalla
+// pública de un cliente mostraría los micros de los demás.
+func TopicAllFor(tenantID string) string {
+	return TopicAll + ":" + tenantID
+}
 
 // RouteEvent es el envoltorio que viaja por Redis; Topic decide a qué suscriptores
 // locales llega en cada instancia.
 type RouteEvent struct {
-	Topic string      `json:"topic"`
-	Event string      `json:"event"`
-	Data  interface{} `json:"data"`
+	Topic    string      `json:"topic"`
+	TenantID string      `json:"tenant_id,omitempty"`
+	Event    string      `json:"event"`
+	Data     interface{} `json:"data"`
 }
 
 type routeClientPayload struct {
@@ -46,7 +55,11 @@ func NewRouteEventPublisher(redisSvc redisProvider.RedisService) RouteEventPubli
 }
 
 func (p *routeEventPublisher) Publish(ctx context.Context, topic, event string, data interface{}) error {
-	payload, err := json.Marshal(RouteEvent{Topic: topic, Event: event, Data: data})
+	var tenantID string
+	if id, ok := tenant.FromContext(ctx); ok {
+		tenantID = id.String()
+	}
+	payload, err := json.Marshal(RouteEvent{Topic: topic, TenantID: tenantID, Event: event, Data: data})
 	if err != nil {
 		return err
 	}
@@ -55,7 +68,7 @@ func (p *routeEventPublisher) Publish(ctx context.Context, topic, event string, 
 
 // StartRouteEventSubscriber corre en background (una sola vez por instancia) suscrito
 // al canal Redis y reenvía cada evento al Hub local bajo su topic específico y bajo
-// TopicAll, para los clientes públicos conectados a esta instancia.
+// el TopicAll de su tenant, para los clientes públicos conectados a esta instancia.
 func StartRouteEventSubscriber(ctx context.Context, redisSvc redisProvider.RedisService, hub *Hub) {
 	pubsub := redisSvc.Client().Subscribe(ctx, RouteEventsChannel)
 
@@ -76,8 +89,8 @@ func StartRouteEventSubscriber(ctx context.Context, redisSvc redisProvider.Redis
 			}
 
 			hub.TopicBroadcast <- &TopicMessage{Topic: event.Topic, Payload: clientPayload}
-			if event.Topic != TopicAll {
-				hub.TopicBroadcast <- &TopicMessage{Topic: TopicAll, Payload: clientPayload}
+			if event.TenantID != "" {
+				hub.TopicBroadcast <- &TopicMessage{Topic: TopicAllFor(event.TenantID), Payload: clientPayload}
 			}
 		}
 	}()

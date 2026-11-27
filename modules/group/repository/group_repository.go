@@ -5,6 +5,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/google/uuid"
 	"github.com/samber/do"
 	"gorm.io/gorm"
@@ -42,7 +43,12 @@ func (r *groupRepository) Update(ctx context.Context, group *entities.Group) err
 }
 
 func (r  *groupRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Exec("UPDATE " + r.db.Statement.Table + " SET status = NOT status WHERE id = ?", id).Error
+	filter, filterArgs, err := tenant.SQLFilter(ctx, "groups.tenant_id")
+	if err != nil {
+		return err
+	}
+	args := append([]any{id}, filterArgs...)
+	return r.db.WithContext(ctx).Exec("UPDATE groups SET status = NOT status WHERE id = ?"+filter, args...).Error
 }
 
 func (r *groupRepository) FindByID(ctx context.Context, id uuid.UUID) (entities.Group, error) {
@@ -68,9 +74,15 @@ func (r *groupRepository) AssignDevice(ctx context.Context, groupDevice *entitie
 }
 
 func (r *groupRepository) RemoveDevice(ctx context.Context, groupID uuid.UUID, deviceIMEI string) error {
+	// group_devices no tiene tenant_id: se restringe por el grupo dueño.
+	filter, filterArgs, err := tenant.SQLFilter(ctx, "g.tenant_id")
+	if err != nil {
+		return err
+	}
 	return r.db.WithContext(ctx).
 		Model(&entities.GroupDevice{}).
 		Where("group_id = ? AND device_imei = ?", groupID, deviceIMEI).
+		Where("EXISTS (SELECT 1 FROM groups g WHERE g.id = group_devices.group_id"+filter+")", filterArgs...).
 		Update("status", false).Error
 }
 

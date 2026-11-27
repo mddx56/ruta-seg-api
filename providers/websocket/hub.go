@@ -39,6 +39,9 @@ type Message struct {
 	IsGlobal    bool
 	Payload     []byte
 	VehicleID   string // Si no está vacío, filtra a qué admins llega (ver broadcastTargeted).
+	// TenantID del dispositivo o usuario del evento: los admins solo reciben mensajes de su tenant
+	// y un mensaje sin tenant no le llega a ningún admin (fail-closed).
+	TenantID string
 }
 
 type TopicMessage struct {
@@ -126,7 +129,7 @@ func (h *Hub) handleRegister(client *Client) {
 	}
 	h.clients[client.UserID][client] = true
 
-	if client.Role == constants.ENUM_ROLE_ADMIN {
+	if isAdminRole(client.Role) {
 		h.admins[client] = true
 	}
 	log.Println("WS Client connected. UserID:", client.UserID)
@@ -148,7 +151,7 @@ func (h *Hub) handleUnregister(client *Client) {
 		}
 	} else if _, ok := h.clients[client.UserID][client]; ok {
 		delete(h.clients[client.UserID], client)
-		if client.Role == constants.ENUM_ROLE_ADMIN {
+		if isAdminRole(client.Role) {
 			delete(h.admins, client)
 		}
 		close(client.Send)
@@ -184,23 +187,26 @@ func (h *Hub) handleBroadcast(message *Message) {
 	defer h.mu.Unlock()
 
 	if message.IsGlobal {
-		h.broadcastGlobal(message.Payload)
+		h.broadcastGlobal(message)
 	} else {
 		h.broadcastTargeted(message)
 	}
 }
 
-// broadcastGlobal difunde a todos los clientes conectados.
-func (h *Hub) broadcastGlobal(payload []byte) {
+// broadcastGlobal difunde a todos los clientes conectados del tenant del mensaje (a todos si no trae tenant).
+func (h *Hub) broadcastGlobal(message *Message) {
 	for uid, userClients := range h.clients {
 		for client := range userClients {
+			if message.TenantID != "" && client.TenantID != message.TenantID {
+				continue
+			}
 			select {
-			case client.Send <- payload:
+			case client.Send <- message.Payload:
 			default:
 				// Buffer lleno: cliente colgado, se descarta.
 				close(client.Send)
 				delete(userClients, client)
-				if client.Role == constants.ENUM_ROLE_ADMIN {
+				if isAdminRole(client.Role) {
 					delete(h.admins, client)
 				}
 			}
@@ -211,7 +217,7 @@ func (h *Hub) broadcastGlobal(payload []byte) {
 	}
 }
 
-// broadcastTargeted envía a los usuarios destino y a todos los admins.
+// broadcastTargeted envía a los usuarios destino y a los admins del tenant del mensaje.
 func (h *Hub) broadcastTargeted(message *Message) {
 	sentTo := make(map[*Client]bool) // Evita duplicados si el admin también es destino.
 
@@ -230,7 +236,7 @@ func (h *Hub) broadcastTargeted(message *Message) {
 			default:
 				close(client.Send)
 				delete(userClients, client)
-				if client.Role == constants.ENUM_ROLE_ADMIN {
+				if isAdminRole(client.Role) {
 					delete(h.admins, client)
 				}
 			}
@@ -242,6 +248,9 @@ func (h *Hub) broadcastTargeted(message *Message) {
 
 	for admin := range h.admins {
 		if sentTo[admin] {
+			continue
+		}
+		if message.TenantID == "" || admin.TenantID != message.TenantID {
 			continue
 		}
 		if message.VehicleID != "" && admin.AllowedVehicleIDs != nil && !admin.AllowedVehicleIDs[message.VehicleID] {
@@ -261,4 +270,8 @@ func (h *Hub) broadcastTargeted(message *Message) {
 			}
 		}
 	}
+}
+
+func isAdminRole(role string) bool {
+	return role == constants.ENUM_ROLE_ADMIN || role == constants.ENUM_ROLE_SUPER_ADMIN
 }

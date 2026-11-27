@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 
+	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/query"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/service"
@@ -69,7 +70,7 @@ func (c *userController) GetAllUser(ctx *gin.Context) {
 
 	ctx.ShouldBindQuery(filter)
 
-	users, total, err := pagination.PaginatedQueryWithIncludable[query.User](c.db, filter)
+	users, total, err := pagination.PaginatedQueryWithIncludable[query.User](c.db.WithContext(ctx.Request.Context()), filter)
 	if err != nil {
 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, err.Error(), nil)
 		ctx.JSON(http.StatusBadRequest, res)
@@ -122,7 +123,7 @@ func (c *userController) GetAllUser(ctx *gin.Context) {
 // @Router       /api/user/simple [get]
 func (c *userController) GetAllSimple(ctx *gin.Context) {
 	var users []dto.UserSimpleItemResponse
-	if err := c.db.
+	if err := c.db.WithContext(ctx.Request.Context()).
 		Table("users").
 		Select("id", "name", "username").
 		Where("role = ?", constants.ENUM_ROLE_USER).
@@ -334,7 +335,7 @@ func (c *userController) Update(ctx *gin.Context) {
 	}
 
 	// Permission check: allow if admin OR if updating self
-	if requestingUser.Role != constants.ENUM_ROLE_ADMIN && pathId != tokenUserId {
+	if !middlewares.IsAdmin(requestingUser.Role) && pathId != tokenUserId {
 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_DENIED_ACCESS, "Solo puedes editar tu propio perfil", nil)
 		ctx.AbortWithStatusJSON(http.StatusForbidden, res)
 		return
@@ -395,7 +396,7 @@ func (c *userController) UpdateBlockStatus(ctx *gin.Context) {
 		return
 	}
 
-	if currentUser.Role != constants.ENUM_ROLE_ADMIN {
+	if !middlewares.IsAdmin(currentUser.Role) {
 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_DENIED_ACCESS, "Solo el administrador puede realizar esta acción", nil)
 		ctx.AbortWithStatusJSON(http.StatusForbidden, res)
 		return
@@ -434,7 +435,7 @@ func (c *userController) ChangeStatus(ctx *gin.Context) {
 		return
 	}
 
-	if currentUser.Role != constants.ENUM_ROLE_ADMIN {
+	if !middlewares.IsAdmin(currentUser.Role) {
 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_DENIED_ACCESS, "Solo el administrador puede realizar esta acción", nil)
 		ctx.AbortWithStatusJSON(http.StatusForbidden, res)
 		return
@@ -477,7 +478,7 @@ func (c *userController) GetInstalledDevices(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, res)
 		return
 	}
-	isAdmin := requestingUser.Role == constants.ENUM_ROLE_ADMIN
+	isAdmin := middlewares.IsAdmin(requestingUser.Role)
 
 	devices, err := c.userService.GetInstalledDevices(ctx.Request.Context(), userId, isAdmin)
 	if err != nil {

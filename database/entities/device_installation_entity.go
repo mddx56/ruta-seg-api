@@ -8,6 +8,7 @@ import (
 
 type DeviceInstallation struct {
 	InstallationID uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"installation_id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 
 	// Relaciones (Invariables)
 	// Imei now refers to the device ID

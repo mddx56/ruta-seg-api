@@ -44,7 +44,7 @@ func (r *modelRepository) Update(ctx context.Context, model *entities.Model) err
 }
 
 func (r  *modelRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Exec("UPDATE " + r.db.Statement.Table + " SET status = NOT status WHERE id = ?", id).Error
+	return r.db.WithContext(ctx).Exec("UPDATE models SET status = NOT status WHERE id = ?", id).Error
 }
 
 func (r *modelRepository) FindAll(ctx context.Context) ([]entities.Model, error) {

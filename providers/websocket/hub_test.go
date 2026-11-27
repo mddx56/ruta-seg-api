@@ -6,6 +6,8 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 )
 
+const testTenant = "tenant-a"
+
 func isClosed(ch chan []byte) bool {
 	select {
 	case _, ok := <-ch:
@@ -63,10 +65,10 @@ func TestHandleRegisterConnectionLimit(t *testing.T) {
 
 func TestBroadcastGlobalFullBufferRemovesAdmin(t *testing.T) {
 	h := NewHub()
-	admin := &Client{UserID: "a1", Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte)} // sin buffer: siempre "lleno"
+	admin := &Client{UserID: "a1", TenantID: testTenant, Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte)} // sin buffer: siempre "lleno"
 	h.handleRegister(admin)
 
-	h.broadcastGlobal([]byte("hola"))
+	h.broadcastGlobal(&Message{Payload: []byte("hola"), TenantID: testTenant})
 
 	if h.admins[admin] {
 		t.Fatal("el admin con buffer lleno debe salir de admins (bug original: send on closed channel)")
@@ -81,10 +83,10 @@ func TestBroadcastGlobalFullBufferRemovesAdmin(t *testing.T) {
 
 func TestBroadcastTargetedFullBufferRemovesAdmin(t *testing.T) {
 	h := NewHub()
-	admin := &Client{UserID: "a2", Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte)}
+	admin := &Client{UserID: "a2", TenantID: testTenant, Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte)}
 	h.handleRegister(admin)
 
-	h.broadcastTargeted(&Message{TargetUsers: []string{}, Payload: []byte("hola")})
+	h.broadcastTargeted(&Message{TargetUsers: []string{}, Payload: []byte("hola"), TenantID: testTenant})
 
 	if h.admins[admin] {
 		t.Fatal("el admin con buffer lleno debe salir de admins")
@@ -108,12 +110,12 @@ func TestTopicBroadcastFullBufferCleansEmptyTopic(t *testing.T) {
 
 func TestBroadcastTargetedFiltersAdminsByVehicleID(t *testing.T) {
 	h := NewHub()
-	filtered := &Client{UserID: "af", Role: constants.ENUM_ROLE_ADMIN, AllowedVehicleIDs: map[string]bool{"v1": true}, Send: make(chan []byte, 4)}
-	unfiltered := &Client{UserID: "au", Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte, 4)}
+	filtered := &Client{UserID: "af", TenantID: testTenant, Role: constants.ENUM_ROLE_ADMIN, AllowedVehicleIDs: map[string]bool{"v1": true}, Send: make(chan []byte, 4)}
+	unfiltered := &Client{UserID: "au", TenantID: testTenant, Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte, 4)}
 	h.handleRegister(filtered)
 	h.handleRegister(unfiltered)
 
-	h.broadcastTargeted(&Message{Payload: []byte("v1-event"), VehicleID: "v1"})
+	h.broadcastTargeted(&Message{Payload: []byte("v1-event"), VehicleID: "v1", TenantID: testTenant})
 	if len(filtered.Send) != 1 {
 		t.Fatal("el admin filtrado debería recibir eventos de un vehículo que sí tiene permitido")
 	}
@@ -121,7 +123,7 @@ func TestBroadcastTargetedFiltersAdminsByVehicleID(t *testing.T) {
 		t.Fatal("el admin sin filtro debería recibir todo")
 	}
 
-	h.broadcastTargeted(&Message{Payload: []byte("v2-event"), VehicleID: "v2"})
+	h.broadcastTargeted(&Message{Payload: []byte("v2-event"), VehicleID: "v2", TenantID: testTenant})
 	if len(filtered.Send) != 1 {
 		t.Fatal("el admin filtrado NO debería recibir eventos de un vehículo que no tiene permitido")
 	}
@@ -129,7 +131,7 @@ func TestBroadcastTargetedFiltersAdminsByVehicleID(t *testing.T) {
 		t.Fatal("el admin sin filtro debería seguir recibiendo todo")
 	}
 
-	h.broadcastTargeted(&Message{Payload: []byte("notif"), VehicleID: ""})
+	h.broadcastTargeted(&Message{Payload: []byte("notif"), VehicleID: "", TenantID: testTenant})
 	if len(filtered.Send) != 2 {
 		t.Fatal("un mensaje sin VehicleID (ej. notificación) debe llegar a todos los admins igual")
 	}
@@ -150,5 +152,48 @@ func TestStats(t *testing.T) {
 	}
 	if stats.Topics != 1 {
 		t.Fatalf("esperaba 1 topic, hay %d", stats.Topics)
+	}
+}
+
+func TestBroadcastTargetedIsolatesTenants(t *testing.T) {
+	h := NewHub()
+	ownAdmin := &Client{UserID: "own", TenantID: testTenant, Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte, 4)}
+	otherAdmin := &Client{UserID: "other", TenantID: "tenant-b", Role: constants.ENUM_ROLE_ADMIN, Send: make(chan []byte, 4)}
+	superAdmin := &Client{UserID: "super", TenantID: testTenant, Role: constants.ENUM_ROLE_SUPER_ADMIN, Send: make(chan []byte, 4)}
+	h.handleRegister(ownAdmin)
+	h.handleRegister(otherAdmin)
+	h.handleRegister(superAdmin)
+
+	h.broadcastTargeted(&Message{Payload: []byte("pos"), TenantID: testTenant})
+	if len(ownAdmin.Send) != 1 || len(superAdmin.Send) != 1 {
+		t.Fatal("los admins del tenant del mensaje deberían recibirlo")
+	}
+	if len(otherAdmin.Send) != 0 {
+		t.Fatal("un admin de otro tenant NO debería recibir el mensaje")
+	}
+
+	h.broadcastTargeted(&Message{Payload: []byte("sin-tenant")})
+	if len(ownAdmin.Send) != 1 || len(otherAdmin.Send) != 0 {
+		t.Fatal("un mensaje sin tenant no debería llegar a ningún admin")
+	}
+
+	user := &Client{UserID: "u-target", TenantID: "tenant-b", Send: make(chan []byte, 4)}
+	h.handleRegister(user)
+	h.broadcastTargeted(&Message{TargetUsers: []string{"u-target"}, Payload: []byte("notif"), TenantID: "tenant-b"})
+	if len(user.Send) != 1 || len(otherAdmin.Send) != 1 || len(ownAdmin.Send) != 1 {
+		t.Fatal("la notificación debería llegar al usuario destino y solo a los admins de su tenant")
+	}
+}
+
+func TestBroadcastGlobalIsolatesTenants(t *testing.T) {
+	h := NewHub()
+	own := &Client{UserID: "g1", TenantID: testTenant, Send: make(chan []byte, 4)}
+	other := &Client{UserID: "g2", TenantID: "tenant-b", Send: make(chan []byte, 4)}
+	h.handleRegister(own)
+	h.handleRegister(other)
+
+	h.broadcastGlobal(&Message{Payload: []byte("aviso"), TenantID: testTenant})
+	if len(own.Send) != 1 || len(other.Send) != 0 {
+		t.Fatal("un global con tenant solo debería llegar a los clientes de ese tenant")
 	}
 }

@@ -7,11 +7,12 @@ import (
 
 type Vehicle struct {
 	ID          uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
-	Placa       string    `gorm:"type:text;unique;not null" json:"placa"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
+	Placa       *string   `gorm:"type:text" json:"placa"`
 	Description *string   `gorm:"type:text" json:"description,omitempty"`
 	Year        *int      `gorm:"type:int" json:"year,omitempty"`
 	KmLiter     *float64  `gorm:"type:float" json:"km_liter,omitempty"`
-	Chassis     *string   `gorm:"type:text;unique" json:"chasis,omitempty"`
+	Chassis     *string   `gorm:"type:text" json:"chasis,omitempty"`
 	Color       *string   `gorm:"type:text" json:"color,omitempty"`
 	PhotoURL    *string   `gorm:"type:text" json:"photo_url,omitempty"`
 
@@ -33,4 +34,12 @@ func (v *Vehicle) BeforeCreate(tx *gorm.DB) (err error) {
 		v.ID = uuid.New()
 	}
 	return
+}
+
+// PlateText devuelve la placa o "" si el tenant no la exige y no se cargó.
+func (v Vehicle) PlateText() string {
+	if v.Placa == nil {
+		return ""
+	}
+	return *v.Placa
 }

@@ -172,7 +172,7 @@ func (c *deviceInstallationController) GetAllInstallations(ctx *gin.Context) {
 	// Forzing includes for output mapping
 	filter.Includes = append(filter.Includes, "Vehicle", "UserCreation")
 
-	installations, total, err := pagination.PaginatedQueryWithIncludable[query.DeviceInstallation](c.db, filter)
+	installations, total, err := pagination.PaginatedQueryWithIncludable[query.DeviceInstallation](c.db.WithContext(ctx.Request.Context()), filter)
 	if err != nil {
 		res := utils.BuildResponseFailed("Fallo al obtener instalaciones", err.Error(), nil)
 		ctx.JSON(http.StatusBadRequest, res)

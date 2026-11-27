@@ -123,7 +123,7 @@ func (c *groupController) FindAll(ctx *gin.Context) {
 	// Optional: Force filter by user_id from token if not admin?
 	// For now, let's keep it flexible as per User implementation
 
-	groups, total, err := pagination.PaginatedQueryWithIncludable[query.Group](c.db, filter)
+	groups, total, err := pagination.PaginatedQueryWithIncludable[query.Group](c.db.WithContext(ctx.Request.Context()), filter)
 	if err != nil {
 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_GROUPS, err.Error(), nil)
 		ctx.JSON(http.StatusBadRequest, res)

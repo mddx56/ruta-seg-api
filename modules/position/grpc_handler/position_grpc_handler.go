@@ -10,6 +10,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/service"
 	pb "github.com/Caknoooo/go-gin-clean-starter/pkg/pb/position_proto"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	providerWS "github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
 )
 
@@ -107,7 +108,7 @@ func (h *PositionGRPCHandler) broadcastAndEvaluate(imei string, attributes *stri
 				vehicleID = owner.VehicleID.String()
 			}
 			parsedAttrs := extractBroadcastAttributes(attributes)
-			h.wsService.BroadcastPosition(userIDs, providerWS.DevicePositionData{
+			h.wsService.BroadcastPosition(owner.TenantText(), userIDs, providerWS.DevicePositionData{
 				IMEI:       result.Imei,
 				VehicleID:  vehicleID,
 				Latitude:   result.Latitude,
@@ -123,7 +124,7 @@ func (h *PositionGRPCHandler) broadcastAndEvaluate(imei string, attributes *stri
 		}
 
 		if found && h.lapService != nil {
-			if err := h.lapService.EvaluatePosition(ctx, owner.VehicleID, result.Latitude, result.Longitude, result.Speed, result.DeviceTime); err != nil {
+			if err := h.lapService.EvaluatePosition(tenant.WithTenant(ctx, owner.TenantID), owner.VehicleID, result.Latitude, result.Longitude, result.Speed, result.DeviceTime); err != nil {
 				log.Printf("[lap-engine] error evaluando posición del vehículo %s: %v", owner.VehicleID, err)
 			}
 		}

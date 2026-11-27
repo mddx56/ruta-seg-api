@@ -102,13 +102,13 @@ func (s *notificationService) Notify(ctx context.Context, userID uuid.UUID, noti
 		return err
 	}
 
-	s.broadcastWS(userID, notification)
+	s.broadcastWS(ctx, userID, notification)
 	s.sendPush(ctx, userID, title, message, data)
 
 	return nil
 }
 
-func (s *notificationService) broadcastWS(userID uuid.UUID, notification entities.Notification) {
+func (s *notificationService) broadcastWS(ctx context.Context, userID uuid.UUID, notification entities.Notification) {
 	if s.wsService == nil {
 		return
 	}
@@ -126,7 +126,7 @@ func (s *notificationService) broadcastWS(userID uuid.UUID, notification entitie
 		return
 	}
 
-	s.wsService.BroadcastToUsers([]string{userID.String()}, payload)
+	s.wsService.BroadcastToUsers(ctx, []string{userID.String()}, payload)
 }
 
 func (s *notificationService) sendPush(ctx context.Context, userID uuid.UUID, title, message string, data map[string]interface{}) {

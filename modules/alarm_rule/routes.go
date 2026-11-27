@@ -1,6 +1,8 @@
 package alarm_rule
 
 import (
+	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
+	auth_service "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule/service"
@@ -30,9 +32,11 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	alarmRuleController := do.MustInvoke[controller.AlarmRuleController](injector)
 
-	alarmRuleRoutes := server.Group("/api/alarm_rules")
+	jwtService := do.MustInvokeNamed[auth_service.JWTService](injector, constants.JWTService)
+
+	alarmRuleRoutes := server.Group("/api/alarm_rules", middlewares.Authenticate(jwtService))
 	{
-		alarmRuleRoutes.POST("", alarmRuleController.Create)
+		alarmRuleRoutes.POST("", middlewares.AuthorizeAdmin(jwtService), alarmRuleController.Create)
 		alarmRuleRoutes.GET("", alarmRuleController.FindAll)
 	}
 }

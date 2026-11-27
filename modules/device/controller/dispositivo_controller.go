@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device/query"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device/service"
@@ -270,7 +271,7 @@ func (c *deviceController) GetDevicesPaginated(ctx *gin.Context) {
 		return
 	}
 
-	devices, total, err := pagination.PaginatedQueryWithIncludable[query.DeviceQuery](c.db, filter)
+	devices, total, err := pagination.PaginatedQueryWithIncludable[query.DeviceQuery](c.db.WithContext(ctx.Request.Context()), filter)
 	if err != nil {
 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_LIST_DEVICE, err.Error(), nil)
 		ctx.JSON(http.StatusBadRequest, res)
@@ -389,7 +390,7 @@ func (c *deviceController) GetCategorizedDevices(ctx *gin.Context) {
 	role, exists := ctx.Get("role")
 	isAdmin := false
 	if exists {
-		if roleStr, ok := role.(string); ok && roleStr == "admin" {
+		if roleStr, ok := role.(string); ok && middlewares.IsAdmin(roleStr) {
 			isAdmin = true
 		}
 	}

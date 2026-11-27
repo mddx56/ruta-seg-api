@@ -10,6 +10,7 @@ import (
 // VehicleRoute - Asignación de un micro (Vehicle) a una Route, con el número que se muestra en el pin del mapa
 type VehicleRoute struct {
 	ID uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 
 	VehicleID uuid.UUID `gorm:"type:uuid;not null;index" json:"vehicle_id"`
 	Vehicle   *Vehicle  `gorm:"foreignKey:VehicleID" json:"vehicle,omitempty"`

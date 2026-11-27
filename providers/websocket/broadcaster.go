@@ -1,13 +1,16 @@
 package websocket
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"time"
+
+	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 )
 
-// DevicePositionEvent is the payload sent over the WebSocket to all clients
-// when a device sends a new GPS position.
+const offlineLockTTL = 5 * time.Second
+
 type DevicePositionEvent struct {
 	Event string             `json:"event"`
 	Data  DevicePositionData `json:"data"`
@@ -28,16 +31,9 @@ type DevicePositionData struct {
 	Category   string    `json:"category"`
 }
 
-// broadcastThrottleWindow evita saturar a los admins con un DEVICE_UPDATED por cada ping crudo del GPS.
 const broadcastThrottleWindow = 3 * time.Second
 
-// BroadcastPosition sends a DEVICE_UPDATED event to specific users and all admins.
-// Category is determined by speed/ignition logic here.
-func (s *websocketService) BroadcastPosition(userIDs []string, data DevicePositionData) {
-	if !s.allowBroadcast(data.IMEI) {
-		return
-	}
-
+func (s *websocketService) BroadcastPosition(tenantID string, userIDs []string, data DevicePositionData) {
 	data.Category = resolveCategory(data.Speed, data.Ignition)
 
 	event := DevicePositionEvent{
@@ -51,15 +47,34 @@ func (s *websocketService) BroadcastPosition(userIDs []string, data DevicePositi
 		return
 	}
 
+	s.touchLiveness(data.IMEI, payload)
+
+	if !s.allowBroadcast(data.IMEI) {
+		return
+	}
+
 	s.hub.Broadcast <- &Message{
 		TargetUsers: userIDs,
 		IsGlobal:    false,
 		Payload:     payload,
 		VehicleID:   data.VehicleID,
+		TenantID:    tenantID,
 	}
 }
 
-// allowBroadcast limita a un DEVICE_UPDATED por IMEI cada broadcastThrottleWindow.
+func (s *websocketService) touchLiveness(imei string, lastEventPayload []byte) {
+	if s.liveness == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := s.liveness.Touch(ctx, imei, lastEventPayload); err != nil {
+			log.Println("ws: error actualizando liveness de", imei, ":", err)
+		}
+	}()
+}
+
 func (s *websocketService) allowBroadcast(imei string) bool {
 	now := time.Now()
 
@@ -75,6 +90,7 @@ func (s *websocketService) allowBroadcast(imei string) bool {
 
 func resolveCategory(speed int, ignition *bool) string {
 	const minMovingSpeed = 5
+
 	if speed > minMovingSpeed {
 		return "live"
 	}
@@ -82,4 +98,61 @@ func resolveCategory(speed int, ignition *bool) string {
 		return "idling"
 	}
 	return "parked"
+}
+
+func StartOfflineWatcher(ctx context.Context, redisSvc redisProvider.RedisService, liveness redisProvider.DeviceLivenessCache, ownerCache redisProvider.DeviceOwnerCache, hub *Hub) {
+	if err := redisSvc.Client().ConfigSet(ctx, "notify-keyspace-events", "Ex").Err(); err != nil {
+		log.Printf("[offline-watcher] no se pudo habilitar notify-keyspace-events: %v (si Redis lo tiene deshabilitado, el detector de offline no funcionará)", err)
+	}
+
+	pubsub := redisSvc.Client().PSubscribe(ctx, "__keyevent@0__:expired")
+
+	go func() {
+		defer pubsub.Close()
+		for msg := range pubsub.Channel() {
+			imei, ok := redisProvider.LivenessIMEIFromKey(msg.Payload)
+			if !ok {
+				continue
+			}
+			handleDeviceExpired(ctx, redisSvc, liveness, ownerCache, hub, imei)
+		}
+	}()
+}
+
+func handleDeviceExpired(ctx context.Context, redisSvc redisProvider.RedisService, liveness redisProvider.DeviceLivenessCache, ownerCache redisProvider.DeviceOwnerCache, hub *Hub, imei string) {
+	claimed, err := redisSvc.Client().SetNX(ctx, "device:offline-lock:"+imei, "1", offlineLockTTL).Result()
+	if err != nil || !claimed {
+		return
+	}
+
+	lastPayload, ok := liveness.GetLastEventPayload(ctx, imei)
+	if !ok {
+		return
+	}
+
+	var event DevicePositionEvent
+	if err := json.Unmarshal(lastPayload, &event); err != nil {
+		log.Println("ws: snapshot de posición inválido para", imei, ":", err)
+		return
+	}
+	event.Data.Category = "offline"
+
+	payload, err := json.Marshal(event)
+	if err != nil {
+		log.Println("ws: error marshaling evento offline:", err)
+		return
+	}
+
+	owner, _ := ownerCache.Get(ctx, imei)
+	var userIDs []string
+	if owner.UserID != "" {
+		userIDs = []string{owner.UserID}
+	}
+
+	hub.Broadcast <- &Message{
+		TargetUsers: userIDs,
+		Payload:     payload,
+		VehicleID:   event.Data.VehicleID,
+		TenantID:    owner.TenantID,
+	}
 }

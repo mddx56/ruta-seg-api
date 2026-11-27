@@ -368,7 +368,7 @@ func (s *lapService) broadcastLapCompleted(ctx context.Context, lap *entities.La
 			}
 
 			if payload, err := json.Marshal(event); err == nil {
-				s.wsService.BroadcastToUsers([]string{ownerID.String()}, payload)
+				s.wsService.BroadcastToUsers(ctx, []string{ownerID.String()}, payload)
 			}
 		}
 	}

@@ -44,7 +44,7 @@ func (r *vehicleTypeRepository) Update(ctx context.Context, vehicleType *entitie
 }
 
 func (r  *vehicleTypeRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error {
-	return r.db.WithContext(ctx).Exec("UPDATE " + r.db.Statement.Table + " SET status = NOT status WHERE id = ?", id).Error
+	return r.db.WithContext(ctx).Exec("UPDATE vehicle_types SET status = NOT status WHERE id = ?", id).Error
 }
 
 func (r *vehicleTypeRepository) FindAll(ctx context.Context) ([]entities.VehicleType, error) {

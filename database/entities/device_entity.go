@@ -1,11 +1,13 @@
 package entities
 
 import (
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type Device struct {
 	IMEI string `gorm:"primaryKey;type:varchar(20);not null" json:"imei"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 
 	Timestamp
 

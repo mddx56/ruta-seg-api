@@ -25,10 +25,11 @@ func RegisterRoutes(router *gin.Engine, injector *do.Injector) {
 	// Define routes
 	vehicleTypeGroup := router.Group("/api/vehicle-types")
 	{
-		vehicleTypeGroup.POST("", vehicleTypeController.Create)
+		vehicleTypeGroup.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), vehicleTypeController.Create)
 		vehicleTypeGroup.GET("", vehicleTypeController.FindAll)
 		vehicleTypeGroup.GET("/:id", vehicleTypeController.FindByID)
-		vehicleTypeGroup.PUT("/:id", vehicleTypeController.Update)
-		vehicleTypeGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), vehicleTypeController.ChangeStatus)
+		// Catálogo global: editarlo afecta a todos los tenants.
+		vehicleTypeGroup.PUT("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), vehicleTypeController.Update)
+		vehicleTypeGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), vehicleTypeController.ChangeStatus)
 	}
 }

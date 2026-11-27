@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule/dto"
@@ -36,8 +37,29 @@ func (s *alarmRuleService) Create(ctx context.Context, req dto.AlarmRuleCreateRe
 	}
 
 	var devices []entities.Device
+	uniqueIMEIs := make(map[string]bool, len(req.DeviceIMEIs))
 	for _, imei := range req.DeviceIMEIs {
+		if uniqueIMEIs[imei] {
+			continue
+		}
+		uniqueIMEIs[imei] = true
 		devices = append(devices, entities.Device{IMEI: imei})
+	}
+
+	// La asociación many2many no pasa por la verificación de FKs del plugin: sin
+	// esto se podría asociar un IMEI de otro tenant.
+	if len(uniqueIMEIs) > 0 {
+		imeis := make([]string, 0, len(uniqueIMEIs))
+		for imei := range uniqueIMEIs {
+			imeis = append(imeis, imei)
+		}
+		var found int64
+		if err := s.db.WithContext(ctx).Model(&entities.Device{}).Where("imei IN ?", imeis).Count(&found).Error; err != nil {
+			return dto.AlarmRuleResponse{}, err
+		}
+		if found != int64(len(imeis)) {
+			return dto.AlarmRuleResponse{}, errors.New("uno o más dispositivos no existen")
+		}
 	}
 
 	alarmRule := entities.AlarmRule{

@@ -17,7 +17,7 @@ func FineTypeSeeder(db *gorm.DB) error {
 
 	for _, ft := range fineTypes {
 		var count int64
-		if err := db.Model(&entities.FineType{}).Where("code = ?", ft.Code).Count(&count).Error; err != nil {
+		if err := db.Model(&entities.FineType{}).Where("code = ? AND tenant_id IS NULL", ft.Code).Count(&count).Error; err != nil {
 			return err
 		}
 		if count > 0 {

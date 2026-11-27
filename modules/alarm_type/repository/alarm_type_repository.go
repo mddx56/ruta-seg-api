@@ -28,6 +28,17 @@ func (r *alarmTypeRepository) Create(ctx context.Context, alarmType *entities.Al
 
 func (r *alarmTypeRepository) FindAll(ctx context.Context) ([]entities.AlarmType, error) {
 	var alarmTypes []entities.AlarmType
-	err := r.db.WithContext(ctx).Find(&alarmTypes).Error
-	return alarmTypes, err
+	// tenant_id NULLS LAST deja primero los propios: un code repetido oculta al del sistema.
+	if err := r.db.WithContext(ctx).Order("code ASC, tenant_id NULLS LAST").Find(&alarmTypes).Error; err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(alarmTypes))
+	visible := alarmTypes[:0]
+	for _, alarmType := range alarmTypes {
+		if !seen[alarmType.Code] {
+			seen[alarmType.Code] = true
+			visible = append(visible, alarmType)
+		}
+	}
+	return visible, nil
 }

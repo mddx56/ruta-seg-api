@@ -10,7 +10,8 @@ import (
 // FineType - Catálogo de tipos de multa (adelantamiento, tiempo de vuelta, parada prolongada, exceso de velocidad)
 type FineType struct {
 	ID            uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
-	Code          string    `gorm:"type:varchar(50);unique;not null" json:"code"` // OVERTAKING, LAP_TIME, PROLONGED_STOP, SPEEDING
+	TenantID *uuid.UUID `gorm:"type:uuid;index" json:"-"` // NULL = catálogo del sistema
+	Code          string    `gorm:"type:varchar(50);not null" json:"code"` // OVERTAKING, LAP_TIME, PROLONGED_STOP, SPEEDING
 	Name          string    `gorm:"type:varchar(100);not null" json:"name"`
 	DefaultAmount float64   `gorm:"type:decimal(10,2);not null;default:0" json:"default_amount"`
 	Severity      string    `gorm:"type:varchar(20);default:'WARNING'" json:"severity"`
@@ -32,6 +33,7 @@ func (ft *FineType) BeforeCreate(tx *gorm.DB) (err error) {
 // Fine - Multa aplicada a un micro, generada manual o automáticamente por el motor de reglas
 type Fine struct {
 	ID uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 
 	VehicleID uuid.UUID `gorm:"type:uuid;not null;index" json:"vehicle_id"`
 	Vehicle   *Vehicle  `gorm:"foreignKey:VehicleID" json:"vehicle,omitempty"`

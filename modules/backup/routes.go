@@ -19,9 +19,9 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	backupRoutes := server.Group("/api/backup")
 	{
-		// All backup routes protected by Authenticate AND AuthorizeAdmin
+		// El backup es de toda la base (todos los tenants): solo super_admin.
 		backupRoutes.Use(middlewares.Authenticate(jwtService))
-		backupRoutes.Use(middlewares.AuthorizeAdmin(jwtService))
+		backupRoutes.Use(middlewares.AuthorizeSuperAdmin(jwtService))
 
 		// Unified Backup Endpoint
 		// Use query param ?type=schema for schema backup, defaults to full backup

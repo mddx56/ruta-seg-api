@@ -7,6 +7,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/samber/do"
 	"gorm.io/gorm"
@@ -77,7 +78,12 @@ func (r *deviceRepository) Delete(ctx context.Context, imei string) error {
 }
 
 func (r *deviceRepository) ChangeStatus(ctx context.Context, imei string) error {
-	return r.db.WithContext(ctx).Exec("UPDATE devices SET status = NOT status WHERE imei = ?", imei).Error
+	filter, filterArgs, err := tenant.SQLFilter(ctx, "devices.tenant_id")
+	if err != nil {
+		return err
+	}
+	args := append([]any{imei}, filterArgs...)
+	return r.db.WithContext(ctx).Exec("UPDATE devices SET status = NOT status WHERE imei = ?"+filter, args...).Error
 }
 
 func (r *deviceRepository) FindAll(ctx context.Context) ([]entities.Device, error) {
@@ -199,12 +205,16 @@ func (r *deviceRepository) GetDevicesWithLastPosition(ctx context.Context, userI
 		LEFT JOIN makes  vm  ON vm.id  = vmo.make_id
 		WHERE di.removed_at IS NULL AND di.status = true
 	`
-	args := []interface{}{}
+	tenantFilter, args, err := tenant.SQLFilter(ctx, "di.tenant_id")
+	if err != nil {
+		return nil, err
+	}
+	metaQuery += tenantFilter
 	if !isAdmin {
 		metaQuery += " AND v.user_id = ?"
 		args = append(args, userID)
 	}
-	metaQuery += " ORDER BY v.placa ASC"
+	metaQuery += " ORDER BY v.placa ASC NULLS LAST"
 
 	var metas []installMeta
 	if err := r.db.WithContext(ctx).Raw(metaQuery, args...).Scan(&metas).Error; err != nil {

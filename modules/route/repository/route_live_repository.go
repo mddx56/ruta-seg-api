@@ -38,7 +38,7 @@ func (r *routeLiveRepository) FindActiveVehiclesForRoute(ctx context.Context, ro
 	err := r.db.WithContext(ctx).
 		Table("micros.vehicle_routes").
 		Select("micros.vehicle_routes.vehicle_id AS vehicle_id, micros.vehicle_routes.pin_number AS pin_number, device_installations.imei AS imei").
-		Joins("JOIN device_installations ON device_installations.vehicle_id = micros.vehicle_routes.vehicle_id AND device_installations.removed_at IS NULL AND device_installations.status = true").
+		Joins("JOIN device_installations ON device_installations.vehicle_id = micros.vehicle_routes.vehicle_id AND device_installations.tenant_id = micros.vehicle_routes.tenant_id AND device_installations.removed_at IS NULL AND device_installations.status = true").
 		Where("micros.vehicle_routes.route_id = ? AND micros.vehicle_routes.active = ? AND micros.vehicle_routes.status = ?", routeID, true, true).
 		Scan(&vehicles).Error
 	return vehicles, err

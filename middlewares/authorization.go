@@ -34,7 +34,7 @@ func AuthorizeAdmin(jwtService service.JWTService) gin.HandlerFunc {
 			return
 		}
 
-		if role != constants.ENUM_ROLE_ADMIN {
+		if !IsAdmin(role) {
 			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, "Acceso denegado: se requiere rol de administrador", nil)
 			ctx.AbortWithStatusJSON(http.StatusForbidden, response)
 			return
@@ -68,12 +68,37 @@ func AuthorizeInstallerOrAdmin(jwtService service.JWTService) gin.HandlerFunc {
 			return
 		}
 
-		if role != constants.ENUM_ROLE_ADMIN && role != constants.ENUM_ROLE_INSTALLER {
+		if !IsAdmin(role) && role != constants.ENUM_ROLE_INSTALLER {
 			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, "Acceso denegado: se requiere rol de instalador o administrador", nil)
 			ctx.AbortWithStatusJSON(http.StatusForbidden, response)
 			return
 		}
 
+		ctx.Next()
+	}
+}
+
+// IsAdmin incluye a super_admin: todo lo que puede un admin dentro de su tenant
+// también lo puede el operador de la plataforma.
+func IsAdmin(role string) bool {
+	return role == constants.ENUM_ROLE_ADMIN || role == constants.ENUM_ROLE_SUPER_ADMIN
+}
+
+func IsSuperAdmin(role string) bool {
+	return role == constants.ENUM_ROLE_SUPER_ADMIN
+}
+
+// AuthorizeSuperAdmin protege la gestión de la plataforma (tenants y sus reglas).
+func AuthorizeSuperAdmin(jwtService service.JWTService) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		token, _ := ctx.Get("token")
+		tokenStr, _ := token.(string)
+		role, err := jwtService.GetRoleByToken(tokenStr)
+		if err != nil || !IsSuperAdmin(role) {
+			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, "Acceso denegado: se requiere rol de super administrador", nil)
+			ctx.AbortWithStatusJSON(http.StatusForbidden, response)
+			return
+		}
 		ctx.Next()
 	}
 }

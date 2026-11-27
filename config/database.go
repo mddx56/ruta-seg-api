@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Caknoooo/go-gin-clean-starter/database/tenancy"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
@@ -36,6 +37,10 @@ func SetUpDatabaseConnection() *gorm.DB {
 		Logger: SetupLogger(),
 	})
 	if err != nil {
+		panic(err)
+	}
+
+	if err := db.Use(tenancy.Plugin{}); err != nil {
 		panic(err)
 	}
 

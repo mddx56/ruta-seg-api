@@ -14,6 +14,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	providerWS "github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
 	"github.com/gin-gonic/gin"
@@ -81,20 +82,19 @@ func (c *positionController) CreatePosition(ctx *gin.Context) {
 		return
 	}
 
-	c.broadcastAndEvaluate(req, result)
+	c.broadcastAndEvaluate(tenant.Detach(ctx.Request.Context()), req, result)
 
 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_CREATE_POSITION, result)
 	ctx.JSON(http.StatusCreated, res)
 }
 
 // broadcastAndEvaluate resuelve el dueño (con caché) y notifica en background, sin demorar la respuesta al GPS.
-func (c *positionController) broadcastAndEvaluate(req dto.PositionCreateRequest, result dto.PositionResponse) {
+func (c *positionController) broadcastAndEvaluate(ctx context.Context, req dto.PositionCreateRequest, result dto.PositionResponse) {
 	if c.wsService == nil && c.lapService == nil {
 		return
 	}
 
 	go func() {
-		ctx := context.Background()
 		owner, found := c.ownerResolver.Resolve(ctx, req.Imei)
 
 		if c.wsService != nil {
@@ -105,7 +105,7 @@ func (c *positionController) broadcastAndEvaluate(req dto.PositionCreateRequest,
 				vehicleID = owner.VehicleID.String()
 			}
 			parsedAttrs := extractBroadcastAttributes(req.Attributes)
-			c.wsService.BroadcastPosition(userIDs, providerWS.DevicePositionData{
+			c.wsService.BroadcastPosition(owner.TenantText(), userIDs, providerWS.DevicePositionData{
 				IMEI:       result.Imei,
 				VehicleID:  vehicleID,
 				Latitude:   result.Latitude,
@@ -121,7 +121,8 @@ func (c *positionController) broadcastAndEvaluate(req dto.PositionCreateRequest,
 		}
 
 		if found && c.lapService != nil {
-			if err := c.lapService.EvaluatePosition(ctx, owner.VehicleID, result.Latitude, result.Longitude, result.Speed, result.DeviceTime); err != nil {
+			// Endpoint sin auth usado por GPS: manda el tenant del dueño del IMEI, no el del request.
+			if err := c.lapService.EvaluatePosition(tenant.WithTenant(ctx, owner.TenantID), owner.VehicleID, result.Latitude, result.Longitude, result.Speed, result.DeviceTime); err != nil {
 				log.Printf("[lap-engine] error evaluando posición del vehículo %s: %v", owner.VehicleID, err)
 			}
 		}
@@ -505,7 +506,7 @@ func (c *positionController) GetPositionsWithVehicleInfoByIMEIAndDate(ctx *gin.C
 
 	if err == nil && installation.Vehicle != nil {
 		v := installation.Vehicle
-		vehicleInfo.Placa = v.Placa
+		vehicleInfo.Placa = v.PlateText()
 		vehicleInfo.InstalledAt = installation.InstalledAt
 
 		if v.User != nil {

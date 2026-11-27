@@ -6,6 +6,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/gin-gonic/gin"
 )
@@ -50,6 +51,16 @@ func Authenticate(jwtService service.JWTService) gin.HandlerFunc {
 		role, err := jwtService.GetRoleByToken(authHeader)
 		if err == nil {
 			ctx.Set("role", role)
+		}
+		if role == constants.TOKEN_ROLE_PASSWORD_RESET {
+			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_TOKEN_NOT_VALID, nil)
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+			return
+		}
+
+		tenantID, _ := jwtService.GetTenantIDByToken(authHeader)
+		if !applyTokenTenant(ctx, tenantID, role) {
+			return
 		}
 
 		ctx.Set("token", authHeader)

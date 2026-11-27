@@ -1,16 +1,21 @@
 package websocket
 
 import (
+	"context"
 	"sync"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
+	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 )
 
 type WebsocketService interface {
 	RunHub()
 	GetHub() *Hub
-	BroadcastToUsers(userIDs []string, payload []byte)
+	// BroadcastToUsers toma el tenant de ctx para decidir qué admins reciben además el evento.
+	BroadcastToUsers(ctx context.Context, userIDs []string, payload []byte)
 	BroadcastToAll(payload []byte)
-	BroadcastPosition(userIDs []string, data DevicePositionData)
+	BroadcastPosition(tenantID string, userIDs []string, data DevicePositionData)
 	// BroadcastToTopic envía payload a los clientes públicos suscritos a topic
 	// (usado por el canal público de micros en ruta, sin pasar por Redis: solo llega
 	// a los clientes conectados a esta misma instancia — ver RouteEventPublisher para
@@ -23,12 +28,15 @@ type websocketService struct {
 
 	broadcastMu       sync.Mutex
 	lastBroadcastByID map[string]time.Time // acotado por cantidad de IMEIs de la flota, no por conexiones
+
+	liveness redisProvider.DeviceLivenessCache // nil si Redis no está disponible
 }
 
-func NewWebsocketService(hub *Hub) WebsocketService {
+func NewWebsocketService(hub *Hub, liveness redisProvider.DeviceLivenessCache) WebsocketService {
 	return &websocketService{
 		hub:               hub,
 		lastBroadcastByID: make(map[string]time.Time),
+		liveness:          liveness,
 	}
 }
 
@@ -40,11 +48,16 @@ func (s *websocketService) GetHub() *Hub {
 	return s.hub
 }
 
-func (s *websocketService) BroadcastToUsers(userIDs []string, payload []byte) {
+func (s *websocketService) BroadcastToUsers(ctx context.Context, userIDs []string, payload []byte) {
+	var tenantID string
+	if id, ok := tenant.FromContext(ctx); ok {
+		tenantID = id.String()
+	}
 	msg := &Message{
 		TargetUsers: userIDs,
 		IsGlobal:    false,
 		Payload:     payload,
+		TenantID:    tenantID,
 	}
 	s.hub.Broadcast <- msg
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	vehicleDto "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
+	"github.com/google/uuid"
 )
 
 const (
@@ -56,7 +57,7 @@ type (
 		GroupID         *string `json:"group_id,omitempty"`
 
 		// Auditoría
-		UserAuditID     *string `json:"-"`
+		UserAuditID *string `json:"-"`
 	}
 
 	GroupInfo struct {
@@ -66,12 +67,13 @@ type (
 	}
 
 	DeviceResponse struct {
-		IMEI           string  `json:"imei"`
-		Model          string  `json:"model"`
-		SimPhoneNumber *string `json:"sim_phone_number,omitempty"`
-		SimProvider    *string `json:"sim_provider,omitempty"`
-		SimICCID       *string `json:"cod_sim,omitempty"`
-		Status         bool    `json:"status"`
+		TenantID       uuid.UUID `json:"-"`
+		IMEI           string    `json:"imei"`
+		Model          string    `json:"model"`
+		SimPhoneNumber *string   `json:"sim_phone_number,omitempty"`
+		SimProvider    *string   `json:"sim_provider,omitempty"`
+		SimICCID       *string   `json:"cod_sim,omitempty"`
+		Status         bool      `json:"status"`
 
 		CreatedAt time.Time `json:"created_at"`
 		UpdatedAt time.Time `json:"updated_at"`
@@ -94,7 +96,7 @@ type (
 		GroupID         *string `json:"group_id,omitempty"`
 
 		// Auditoría
-		UserAuditID     *string `json:"-"`
+		UserAuditID *string `json:"-"`
 	}
 
 	DeviceSimpleResponse struct {

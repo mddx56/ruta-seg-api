@@ -360,7 +360,7 @@ func (s *userService) GetInstalledDevices(ctx context.Context, userId string, is
 		if inst.Vehicle != nil {
 			response.Vehicle = dto.VehicleInfo{
 				ID:          inst.Vehicle.ID,
-				Placa:       inst.Vehicle.Placa,
+				Placa:       inst.Vehicle.PlateText(),
 				Description: inst.Vehicle.Description,
 				Year:        inst.Vehicle.Year,
 				Model:       modelName,

@@ -63,7 +63,7 @@ func (r *fineRepository) FindAllByOwner(ctx context.Context, ownerUserID uuid.UU
 	var fines []entities.Fine
 	err := r.db.WithContext(ctx).
 		Preload("FineType").
-		Joins("JOIN vehicles ON vehicles.id = fines.vehicle_id").
+		Joins("JOIN vehicles ON vehicles.id = fines.vehicle_id AND vehicles.tenant_id = fines.tenant_id").
 		Where("fines.status = ? AND vehicles.user_id = ?", true, ownerUserID).
 		Order("fines.occurred_at DESC").
 		Find(&fines).Error
@@ -99,13 +99,25 @@ func NewFineTypeRepository(injector *do.Injector) (FineTypeRepository, error) {
 
 func (r *fineTypeRepository) FindAll(ctx context.Context) ([]entities.FineType, error) {
 	var fineTypes []entities.FineType
-	err := r.db.WithContext(ctx).Where("status = ?", true).Order("code ASC").Find(&fineTypes).Error
-	return fineTypes, err
+	// tenant_id NULLS LAST deja primero los propios: un code repetido oculta al del sistema.
+	if err := r.db.WithContext(ctx).Where("status = ?", true).Order("code ASC, tenant_id NULLS LAST").Find(&fineTypes).Error; err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(fineTypes))
+	visible := fineTypes[:0]
+	for _, fineType := range fineTypes {
+		if !seen[fineType.Code] {
+			seen[fineType.Code] = true
+			visible = append(visible, fineType)
+		}
+	}
+	return visible, nil
 }
 
 func (r *fineTypeRepository) FindByCode(ctx context.Context, code string) (entities.FineType, error) {
 	var fineType entities.FineType
-	err := r.db.WithContext(ctx).Where("status = ? AND code = ?", true, code).First(&fineType).Error
+	// Un tenant puede sobrescribir un tipo del sistema con el mismo code: gana el propio.
+	err := r.db.WithContext(ctx).Where("status = ? AND code = ?", true, code).Order("tenant_id NULLS LAST").First(&fineType).Error
 	if err != nil {
 		return entities.FineType{}, errors.New("tipo de multa no encontrado: " + code)
 	}

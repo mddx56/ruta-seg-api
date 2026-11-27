@@ -214,7 +214,7 @@ func (s *deviceService) FindByIMEIFull(ctx context.Context, imei string) (dto.De
 			v := inst.Vehicle
 			item.Vehicle = &vehicleDto.VehicleResponse{
 				ID:          v.ID,
-				Placa:       v.Placa,
+				Placa:       v.PlateText(),
 				Description: v.Description,
 				Year:        v.Year,
 				KmLiter:     v.KmLiter,
@@ -259,6 +259,7 @@ func (s *deviceService) FindByIMEIFull(ctx context.Context, imei string) (dto.De
 
 func (s *deviceService) mapEntityToDto(device entities.Device) dto.DeviceResponse {
 	res := dto.DeviceResponse{
+		TenantID:       device.TenantID,
 		IMEI:           device.IMEI,
 		Model:          device.Model,
 		SimPhoneNumber: device.SimPhoneNumber,
@@ -296,7 +297,7 @@ func (s *deviceService) mapEntityToDto(device entities.Device) dto.DeviceRespons
 			v := inst.Vehicle
 			res.ActiveVehicle = &vehicleDto.VehicleResponse{
 				ID:          v.ID,
-				Placa:       v.Placa,
+				Placa:       v.PlateText(),
 				Description: v.Description,
 				Year:        v.Year,
 				KmLiter:     v.KmLiter,

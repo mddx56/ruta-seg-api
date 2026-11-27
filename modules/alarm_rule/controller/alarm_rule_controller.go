@@ -9,6 +9,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/samber/do"
 	"gorm.io/gorm"
 )
@@ -42,6 +43,13 @@ func (c *alarmRuleController) Create(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("Solicitud Inválida", err.Error(), nil))
 		return
 	}
+
+	creatorID, err := uuid.Parse(ctx.GetString("user_id"))
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, utils.BuildResponseFailed("Solicitud Inválida", "usuario no autenticado", nil))
+		return
+	}
+	req.CreatedByID = creatorID
 
 	res, err := c.alarmRuleService.Create(ctx.Request.Context(), req)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
+	tenantService "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/repository"
 	"github.com/google/uuid"
 	"github.com/samber/do"
@@ -24,23 +25,32 @@ type VehicleService interface {
 }
 
 type vehicleService struct {
-	repo repository.VehicleRepository
+	repo    repository.VehicleRepository
+	tenants tenantService.TenantService
 }
 
 func NewVehicleService(injector *do.Injector) (VehicleService, error) {
 	repo := do.MustInvoke[repository.VehicleRepository](injector)
 	return &vehicleService{
-		repo: repo,
+		repo:    repo,
+		tenants: do.MustInvoke[tenantService.TenantService](injector),
 	}, nil
 }
 
 func (s *vehicleService) Create(ctx context.Context, req dto.VehicleCreateRequest) (dto.VehicleResponse, error) {
-	// Normalizar Placa
-	req.Placa = strings.ToUpper(strings.TrimSpace(req.Placa))
+	settings, err := s.tenants.Settings(ctx)
+	if err != nil {
+		return dto.VehicleResponse{}, err
+	}
 
-	// Verificar si la placa ya existe
-	if _, err := s.repo.FindByPlaca(ctx, req.Placa); err == nil {
-		return dto.VehicleResponse{}, fmt.Errorf(dto.MESSAGE_FAILED_DUPLICATE_PLACA)
+	req.Placa = strings.ToUpper(strings.TrimSpace(req.Placa))
+	if req.Placa == "" && settings.Vehicle.IsPlateRequired() {
+		return dto.VehicleResponse{}, fmt.Errorf(dto.MESSAGE_FAILED_PLATE_REQUIRED)
+	}
+	if req.Placa != "" {
+		if _, err := s.repo.FindByPlaca(ctx, req.Placa); err == nil {
+			return dto.VehicleResponse{}, fmt.Errorf(dto.MESSAGE_FAILED_DUPLICATE_PLACA)
+		}
 	}
 
 	// Normalizar y verificar Chasis
@@ -56,9 +66,12 @@ func (s *vehicleService) Create(ctx context.Context, req dto.VehicleCreateReques
 			}
 		}
 	}
+	if req.Chassis == nil && settings.Vehicle.IsChassisRequired() {
+		return dto.VehicleResponse{}, fmt.Errorf(dto.MESSAGE_FAILED_CHASSIS_REQUIRED)
+	}
 
 	vehicle := entities.Vehicle{
-		Placa:       req.Placa,
+		Placa:       optionalText(req.Placa),
 		Description: req.Description,
 		Year:        req.Year,
 		KmLiter:     req.KmLiter,
@@ -74,7 +87,7 @@ func (s *vehicleService) Create(ctx context.Context, req dto.VehicleCreateReques
 	}
 
 	// Fetch again to get relations
-	vehicle, err := s.repo.FindByID(ctx, vehicle.ID)
+	vehicle, err = s.repo.FindByID(ctx, vehicle.ID)
 	if err != nil {
 		return dto.VehicleResponse{}, err
 	}
@@ -88,6 +101,7 @@ func (s *vehicleService) Update(ctx context.Context, req dto.VehicleUpdateReques
 		return dto.VehicleResponse{}, err
 	}
 
+	req.Placa = strings.ToUpper(strings.TrimSpace(req.Placa))
 	if req.Placa != "" {
 		// Verificar duplicado de placa al actualizar
 		if existing, err := s.repo.FindByPlaca(ctx, req.Placa); err == nil {
@@ -95,7 +109,7 @@ func (s *vehicleService) Update(ctx context.Context, req dto.VehicleUpdateReques
 				return dto.VehicleResponse{}, fmt.Errorf(dto.MESSAGE_FAILED_DUPLICATE_PLACA)
 			}
 		}
-		vehicle.Placa = req.Placa
+		vehicle.Placa = &req.Placa
 	}
 	if req.Description != nil {
 		vehicle.Description = req.Description
@@ -185,7 +199,7 @@ func (s *vehicleService) GetSimple(ctx context.Context, available bool) ([]dto.V
 
 		responses = append(responses, dto.VehicleSimpleResponse{
 			ID:        vehicle.ID,
-			Placa:     vehicle.Placa,
+			Placa:     vehicle.PlateText(),
 			Chassis:   vehicle.Chassis,
 			ModelName: modelName,
 			MakeName:  makeName,
@@ -272,7 +286,7 @@ func (s *vehicleService) FindByChassisFull(ctx context.Context, chassis string) 
 func (s *vehicleService) mapToResponse(vehicle entities.Vehicle) dto.VehicleResponse {
 	response := dto.VehicleResponse{
 		ID:          vehicle.ID,
-		Placa:       vehicle.Placa,
+		Placa:       vehicle.PlateText(),
 		Description: vehicle.Description,
 		Year:        vehicle.Year,
 		KmLiter:     vehicle.KmLiter,
@@ -309,4 +323,11 @@ func (s *vehicleService) mapToResponse(vehicle entities.Vehicle) dto.VehicleResp
 	}
 
 	return response
+}
+
+func optionalText(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }

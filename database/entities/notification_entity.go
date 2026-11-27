@@ -32,6 +32,7 @@ func (t *UserDeviceToken) BeforeCreate(tx *gorm.DB) (err error) {
 // Notification - Notificación entregada a un usuario (multa nueva, adelantamiento, etc.), vía WebSocket y/o push
 type Notification struct {
 	ID uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 
 	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"user_id"`
 	User   *User     `gorm:"foreignKey:UserID" json:"user,omitempty"`

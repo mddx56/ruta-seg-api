@@ -192,7 +192,7 @@ func (s *deviceInstallationService) GetMine(ctx context.Context, userID uuid.UUI
 		if inst.Vehicle != nil {
 			v := &dto.DeviceInstallationVehicleInfo{
 				ID:          inst.Vehicle.ID,
-				Placa:       inst.Vehicle.Placa,
+				Placa:       inst.Vehicle.PlateText(),
 				Chassis:     inst.Vehicle.Chassis,
 				Description: inst.Vehicle.Description,
 				Year:        inst.Vehicle.Year,

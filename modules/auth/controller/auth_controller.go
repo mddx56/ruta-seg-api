@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,8 +11,11 @@ import (
 	authDto "github.com/Caknoooo/go-gin-clean-starter/modules/auth/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/validation"
+	tenantDto "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/dto"
+	tenantService "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -54,6 +58,7 @@ type (
 	authController struct {
 		authService    service.AuthService
 		authValidation *validation.AuthValidation
+		tenants        tenantService.TenantService
 		db             *gorm.DB
 	}
 )
@@ -64,6 +69,7 @@ func NewAuthController(injector *do.Injector, as service.AuthService) AuthContro
 	return &authController{
 		authService:    as,
 		authValidation: authValidation,
+		tenants:        do.MustInvoke[tenantService.TenantService](injector),
 		db:             db,
 	}
 }
@@ -356,6 +362,8 @@ func (c *authController) ResetPassword(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, res)
 }
 
+const oauthTenantCookie = "oauth_tenant"
+
 // GoogleRedirect godoc
 // @Summary      Iniciar login con Google
 // @Description  Redirige al usuario al consent screen de Google OAuth
@@ -363,10 +371,37 @@ func (c *authController) ResetPassword(ctx *gin.Context) {
 // @Success      307
 // @Router       /api/auth/google [get]
 func (c *authController) GoogleRedirect(ctx *gin.Context) {
+	if !c.googleLoginEnabled(ctx.Request.Context()) {
+		renderOAuthResult(ctx, http.StatusForbidden, googleAuthError(tenantDto.ErrGoogleDisabled.Error()))
+		return
+	}
 	state := uuid.New().String()
 	ctx.SetCookie("oauth_state", state, 300, "/", "", false, true)
+	// El callback lo dispara Google sin indicar tenant: se recuerda el de este inicio (?tenant=slug).
+	if tenantID, ok := tenant.FromContext(ctx.Request.Context()); ok {
+		ctx.SetCookie(oauthTenantCookie, tenantID.String(), 300, "/", "", false, true)
+	}
 	url := c.authService.GoogleGetAuthURL(state)
 	ctx.Redirect(http.StatusTemporaryRedirect, url)
+}
+
+func (c *authController) googleLoginEnabled(reqCtx context.Context) bool {
+	settings, err := c.tenants.Settings(reqCtx)
+	return err == nil && settings.Auth.IsGoogleLoginEnabled()
+}
+
+func googleAuthError(message string) map[string]any {
+	return map[string]any{"type": "google_auth", "error": true, "message": message}
+}
+
+// renderOAuthResult responde dentro del popup de OAuth: avisa a la ventana que lo abrió y se cierra.
+func renderOAuthResult(ctx *gin.Context, status int, payload any) {
+	b, _ := json.Marshal(payload)
+	html := fmt.Sprintf(`<!DOCTYPE html><html><body><script>
+window.opener && window.opener.postMessage(%s, '*');
+window.close();
+</script></body></html>`, string(b))
+	ctx.Data(status, "text/html; charset=utf-8", []byte(html))
 }
 
 // GoogleCallback godoc
@@ -380,34 +415,37 @@ func (c *authController) GoogleRedirect(ctx *gin.Context) {
 // @Failure      400    {object}  utils.Response
 // @Router       /api/auth/google/callback [get]
 func (c *authController) GoogleCallback(ctx *gin.Context) {
-	sendPostMessage := func(payload any) {
-		b, _ := json.Marshal(payload)
-		html := fmt.Sprintf(`<!DOCTYPE html><html><body><script>
-window.opener && window.opener.postMessage(%s, '*');
-window.close();
-</script></body></html>`, string(b))
-		ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
-	}
-
 	cookieState, err := ctx.Cookie("oauth_state")
 	if err != nil || cookieState != ctx.Query("state") {
-		sendPostMessage(map[string]any{"type": "google_auth", "error": true, "message": "estado OAuth invalido"})
+		renderOAuthResult(ctx, http.StatusOK, googleAuthError("estado OAuth invalido"))
 		return
 	}
 
 	code := ctx.Query("code")
 	if code == "" {
-		sendPostMessage(map[string]any{"type": "google_auth", "error": true, "message": "codigo OAuth faltante"})
+		renderOAuthResult(ctx, http.StatusOK, googleAuthError("codigo OAuth faltante"))
 		return
 	}
 
-	result, err := c.authService.GoogleCallback(ctx.Request.Context(), code)
+	callbackCtx := ctx.Request.Context()
+	if rawTenantID, cookieErr := ctx.Cookie(oauthTenantCookie); cookieErr == nil {
+		if tenantID, parseErr := uuid.Parse(rawTenantID); parseErr == nil {
+			callbackCtx = tenant.WithTenant(callbackCtx, tenantID)
+		}
+	}
+	// La cookie la controla el cliente: se vuelve a validar el tenant que trae.
+	if !c.googleLoginEnabled(callbackCtx) {
+		renderOAuthResult(ctx, http.StatusForbidden, googleAuthError(tenantDto.ErrGoogleDisabled.Error()))
+		return
+	}
+
+	result, err := c.authService.GoogleCallback(callbackCtx, code)
 	if err != nil {
-		sendPostMessage(map[string]any{"type": "google_auth", "error": true, "message": err.Error()})
+		renderOAuthResult(ctx, http.StatusOK, googleAuthError(err.Error()))
 		return
 	}
 
-	sendPostMessage(map[string]any{
+	renderOAuthResult(ctx, http.StatusOK, map[string]any{
 		"type":          "google_auth",
 		"access_token":  result.AccessToken,
 		"refresh_token": result.RefreshToken,
