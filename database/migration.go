@@ -1,16 +1,28 @@
 package database
 
 import (
+	"context"
+
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"gorm.io/gorm"
 )
 
 func Migrate(db *gorm.DB) error {
+	// El migrator de GORM consulta las tablas con Table(x).Rows(), que pasa por el
+	// plugin de tenancy: sin scope de plataforma fallaría por falta de tenant.
+	db = db.WithContext(tenant.WithPlatformScope(context.Background()))
+
 	if err := db.Exec("CREATE SCHEMA IF NOT EXISTS micros").Error; err != nil {
 		return err
 	}
 
+	if _, err := prepareTenancy(db); err != nil {
+		return err
+	}
+
 	if err := db.AutoMigrate(
+		&entities.Tenant{},
 		&entities.Migration{},
 		&entities.User{},
 		&entities.RefreshToken{},
@@ -40,7 +52,14 @@ func Migrate(db *gorm.DB) error {
 		&entities.Fine{},
 		&entities.UserDeviceToken{},
 		&entities.Notification{},
+		&entities.NotificationType{},
+		&entities.UserNotification{},
+		&entities.NotificationPreference{},
 	); err != nil {
+		return err
+	}
+
+	if err := finishTenancy(db); err != nil {
 		return err
 	}
 

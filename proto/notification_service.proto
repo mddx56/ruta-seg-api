@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package target.notification;
+
+option go_package = "github.com/Caknoooo/go-gin-clean-starter/pkg/pb/notification_proto";
+
+message NotifyDeviceEventRequest {
+    string imei = 1;
+    string code = 2;                // notification_types.code (ej. LOW_INTERNAL_BATTERY)
+    map<string, string> data = 3;   // datos del evento (ej. battery_pct); la API agrega placa y modelo
+    int64 occurred_at = 4;          // unix segundos; 0 = ahora
+}
+
+message NotifyDeviceEventResponse {
+    bool saved = 1;            // quedó registrada en notifications
+    string skipped_reason = 2; // si no se guardó: no_owner, type_disabled, user_disabled
+    bool push_sent = 3;
+    string push_error = 4;     // vacío si la push salió o no correspondía
+    string tenant_slug = 5;
+    string user_id = 6;
+}
+
+service NotificationService {
+    rpc NotifyDeviceEvent (NotifyDeviceEventRequest) returns (NotifyDeviceEventResponse);
+}

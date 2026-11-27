@@ -37,10 +37,13 @@ import (
 	makemodule "github.com/Caknoooo/go-gin-clean-starter/modules/make"
 	modelmodule "github.com/Caknoooo/go-gin-clean-starter/modules/model"
 	notificationmodule "github.com/Caknoooo/go-gin-clean-starter/modules/notification"
+	notificationcenter "github.com/Caknoooo/go-gin-clean-starter/modules/notification_center"
+	notificationCenterService "github.com/Caknoooo/go-gin-clean-starter/modules/notification_center/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/realtime"
 	routemodule "github.com/Caknoooo/go-gin-clean-starter/modules/route"
 	routefaremodule "github.com/Caknoooo/go-gin-clean-starter/modules/route_fare"
+	tenantmodule "github.com/Caknoooo/go-gin-clean-starter/modules/tenant"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user"
 	vehiclemodule "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle"
 	vehicleroute "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_route"
@@ -128,14 +131,21 @@ func main() {
 	}
 
 	server := gin.Default()
+	// Varios controllers pasan *gin.Context como context.Context: sin esto no
+	// verían el tenant guardado en ctx.Request.Context().
+	server.ContextWithFallback = true
 
 	// Middleware de compresión JSON (GZIP) Optimización
 	server.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/api/realtime/ws", "/api/realtime/public/ws"})))
 
 	server.Use(middlewares.CORSMiddleware())
 
+	tenantService := tenantmodule.Provide(injector)
+	server.Use(middlewares.ResolveTenant(tenantService))
+
 	// Register module routes
 	health.RegisterRoutes(server, injector)
+	tenantmodule.RegisterRoutes(server, injector)
 	appversionmodule.RegisterRoutes(server, injector)
 	user.RegisterRoutes(server, injector)
 	auth.RegisterRoutes(server, injector)
@@ -154,6 +164,7 @@ func main() {
 	// notification se registra antes de fine: fine_service resuelve NotificationService
 	// al construirse para avisar al dueño cuando se genera una multa (RF-12).
 	notificationmodule.RegisterRoutes(server, injector)
+	notificationcenter.RegisterRoutes(server, injector)
 	finemodule.RegisterRoutes(server, injector)
 	lapmodule.RegisterRoutes(server, injector)
 	// position se registra después de fine/lap: su controller intenta resolver
@@ -213,6 +224,7 @@ func main() {
 		wsSvc, _ := do.Invoke[providerWS.WebsocketService](injector)
 		lapSvc, _ := do.Invoke[lapservice.LapService](injector)
 		ownerResolver := do.MustInvoke[posService.DeviceOwnerResolver](injector)
+		notificationCenter := do.MustInvoke[notificationCenterService.NotificationCenterService](injector)
 
 		portGRPC := os.Getenv("GRPC_PORT")
 		if portGRPC == "" {
@@ -221,7 +233,7 @@ func main() {
 			portGRPC = ":" + portGRPC
 		}
 
-		grpc_server.StartGRPCServer(devSvc, posSvc, wsSvc, lapSvc, ownerResolver, portGRPC)
+		grpc_server.StartGRPCServer(devSvc, tenantService, notificationCenter, posSvc, wsSvc, lapSvc, ownerResolver, portGRPC)
 	}()
 
 	run(server)
