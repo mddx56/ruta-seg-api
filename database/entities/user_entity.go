@@ -16,6 +16,7 @@ type User struct {
 	TelpNumber string    `gorm:"type:varchar(20);index" json:"telp_number"`
 	Password   string    `gorm:"type:varchar(255);not null" json:"password"`
 	Role       string    `gorm:"type:varchar(50);not null;default:'user'" json:"role"`
+	RoleID     *uuid.UUID `gorm:"type:uuid;index" json:"role_id,omitempty"`
 	ImageUrl   string    `gorm:"type:varchar(255)" json:"image_url"`
 	IsVerified bool      `gorm:"default:false" json:"is_verified"`
 	IsBlocked  bool      `gorm:"default:false" json:"is_blocked"`
