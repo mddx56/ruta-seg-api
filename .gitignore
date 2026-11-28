@@ -8,3 +8,4 @@ bin/
 tmp/
 *.exe
 tmp_build/
+docs/local/
