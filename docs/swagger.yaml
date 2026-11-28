@@ -269,6 +269,49 @@ definitions:
     required:
     - id
     type: object
+  dto.NotificationTypeCreateRequest:
+    properties:
+      code:
+        maxLength: 50
+        type: string
+      default_enabled:
+        type: boolean
+      description:
+        type: string
+      level:
+        enum:
+        - info
+        - warning
+        - critical
+        type: string
+      mandatory:
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+    required:
+    - code
+    - level
+    - name
+    type: object
+  dto.NotificationTypeUpdateRequest:
+    properties:
+      default_enabled:
+        type: boolean
+      description:
+        type: string
+      level:
+        enum:
+        - info
+        - warning
+        - critical
+        type: string
+      mandatory:
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+    type: object
   dto.PositionCreateRequest:
     properties:
       attributes:
@@ -294,6 +337,25 @@ definitions:
     - device_time
     - latitude
     - longitude
+    type: object
+  dto.PreferenceItem:
+    properties:
+      enabled:
+        type: boolean
+      notification_type_id:
+        type: string
+    required:
+    - enabled
+    - notification_type_id
+    type: object
+  dto.PublicTenantResponse:
+    properties:
+      name:
+        type: string
+      settings:
+        $ref: '#/definitions/entities.TenantSettings'
+      slug:
+        type: string
     type: object
   dto.RefreshTokenRequest:
     properties:
@@ -462,12 +524,72 @@ definitions:
     required:
     - email
     type: object
+  dto.TenantCreateRequest:
+    properties:
+      domains:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      notifications_api_key:
+        type: string
+      settings:
+        $ref: '#/definitions/entities.TenantSettings'
+      slug:
+        type: string
+    required:
+    - name
+    - slug
+    type: object
+  dto.TenantResponse:
+    properties:
+      domains:
+        items:
+          type: string
+        type: array
+      has_notifications_api_key:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      settings:
+        $ref: '#/definitions/entities.TenantSettings'
+      slug:
+        type: string
+      status:
+        type: boolean
+    type: object
+  dto.TenantUpdateRequest:
+    properties:
+      domains:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      notifications_api_key:
+        type: string
+      settings:
+        $ref: '#/definitions/entities.TenantSettings'
+    type: object
   dto.UnregisterDeviceTokenRequest:
     properties:
       token:
         type: string
     required:
     - token
+    type: object
+  dto.UpdatePreferencesRequest:
+    properties:
+      preferences:
+        items:
+          $ref: '#/definitions/dto.PreferenceItem'
+        minItems: 1
+        type: array
+    required:
+    - preferences
     type: object
   dto.UserBlockRequest:
     properties:
@@ -572,6 +694,7 @@ definitions:
       photo_url:
         type: string
       placa:
+        description: obligatoria según la regla del tenant (vehicle.plate_required)
         type: string
       user_id:
         type: string
@@ -579,7 +702,6 @@ definitions:
         type: integer
     required:
     - model_id
-    - placa
     - user_id
     type: object
   dto.VehicleRouteCreateRequest:
@@ -664,6 +786,38 @@ definitions:
     required:
     - email
     - otp
+    type: object
+  entities.AuthRules:
+    properties:
+      google_login:
+        type: boolean
+    type: object
+  entities.TenantBranding:
+    properties:
+      app_name:
+        type: string
+      logo_url:
+        type: string
+      primary_color:
+        type: string
+      secondary_color:
+        type: string
+    type: object
+  entities.TenantSettings:
+    properties:
+      auth:
+        $ref: '#/definitions/entities.AuthRules'
+      branding:
+        $ref: '#/definitions/entities.TenantBranding'
+      vehicle:
+        $ref: '#/definitions/entities.VehicleRules'
+    type: object
+  entities.VehicleRules:
+    properties:
+      chassis_required:
+        type: boolean
+      plate_required:
+        type: boolean
     type: object
   utils.Response:
     properties:
@@ -2356,6 +2510,222 @@ paths:
       summary: Change status a model (soft delete)
       tags:
       - models
+  /api/notification-center:
+    get:
+      description: Bandeja del usuario autenticado, paginada y filtrable
+      parameters:
+      - description: 'true: no leídas, false: leídas'
+        in: query
+        name: unread
+        type: boolean
+      - description: info | warning | critical
+        in: query
+        name: level
+        type: string
+      - description: code del tipo (ej. POWER_DISCONNECTED)
+        in: query
+        name: type
+        type: string
+      - description: UUID del vehículo
+        in: query
+        name: vehicle_id
+        type: string
+      - description: Desde (YYYY-MM-DD o RFC3339)
+        in: query
+        name: from
+        type: string
+      - description: Hasta (YYYY-MM-DD incluye el día, o RFC3339)
+        in: query
+        name: to
+        type: string
+      - description: Página (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Tamaño de página (default 20, máx 100)
+        in: query
+        name: per_page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Mis notificaciones
+      tags:
+      - notification-center
+  /api/notification-center/{id}/read:
+    patch:
+      parameters:
+      - description: Notification ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Marcar una notificación como leída
+      tags:
+      - notification-center
+  /api/notification-center/preferences:
+    get:
+      description: Todos los tipos activos con el valor efectivo para el usuario (su
+        elección o el default del tipo)
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Mis preferencias de notificación
+      tags:
+      - notification-center
+    put:
+      consumes:
+      - application/json
+      description: Activa o desactiva tipos; los obligatorios no se pueden desactivar
+      parameters:
+      - description: Preferencias
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdatePreferencesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Actualizar mis preferencias de notificación
+      tags:
+      - notification-center
+  /api/notification-center/read-all:
+    patch:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Marcar todas mis notificaciones como leídas
+      tags:
+      - notification-center
+  /api/notification-center/unread-count:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Cantidad de notificaciones no leídas
+      tags:
+      - notification-center
+  /api/notification-types:
+    get:
+      description: Solo activos; un super_admin puede pedir también los inactivos
+        con include_inactive=true
+      parameters:
+      - description: Incluir deshabilitados (solo super_admin)
+        in: query
+        name: include_inactive
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Catálogo de tipos de notificación
+      tags:
+      - notification-types
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Tipo
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.NotificationTypeCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Crear tipo de notificación
+      tags:
+      - notification-types
+  /api/notification-types/{id}:
+    put:
+      consumes:
+      - application/json
+      description: El code no se puede cambiar
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Cambios
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.NotificationTypeUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Editar tipo de notificación
+      tags:
+      - notification-types
+  /api/notification-types/{id}/status:
+    patch:
+      description: 'Deshabilitado: nadie lo recibe, sin borrar el historial'
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.Response'
+      summary: Habilitar o deshabilitar un tipo de notificación
+      tags:
+      - notification-types
   /api/notifications:
     get:
       consumes:
@@ -3071,6 +3441,136 @@ paths:
       summary: Change status of a route (soft delete)
       tags:
       - routes
+  /api/tenant/public:
+    get:
+      description: Resuelto por X-Tenant, Origin/Host o tenant por defecto. No requiere
+        sesión.
+      parameters:
+      - description: Slug del tenant
+        in: header
+        name: X-Tenant
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.PublicTenantResponse'
+              type: object
+      summary: Tenant del request (branding y reglas)
+      tags:
+      - Tenants
+  /api/tenants:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.TenantResponse'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Listar tenants (super_admin)
+      tags:
+      - Tenants
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Datos del tenant
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.TenantCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.TenantResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Crear tenant (super_admin)
+      tags:
+      - Tenants
+  /api/tenants/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID del tenant
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Campos a actualizar
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.TenantUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.TenantResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 'Actualizar tenant: nombre, dominios, API key, reglas (super_admin)'
+      tags:
+      - Tenants
+  /api/tenants/{id}/status:
+    patch:
+      parameters:
+      - description: ID del tenant
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.TenantResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Habilitar o deshabilitar tenant (super_admin)
+      tags:
+      - Tenants
   /api/user:
     get:
       consumes:
