@@ -78,7 +78,7 @@ func RegisterDependencies(injector *do.Injector) {
 
 	do.Provide(
 		injector, func(i *do.Injector) (healthController.HealthController, error) {
-			return healthController.NewHealthController(), nil
+			return healthController.NewHealthController(db, redisService), nil
 		},
 	)
 
