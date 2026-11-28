@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database"
+	"github.com/Caknoooo/go-gin-clean-starter/modules/iam/catalog"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/samber/do"
 	"gorm.io/gorm"
@@ -30,6 +31,7 @@ func Commands(injector *do.Injector) bool {
 	migrateStatus := false
 	migrateCreate := false
 	seed := false
+	iamSeed := false
 	run := false
 	scriptFlag := false
 
@@ -58,6 +60,9 @@ func Commands(injector *do.Injector) bool {
 		}
 		if arg == "--seed" {
 			seed = true
+		}
+		if arg == "--iam:seed" {
+			iamSeed = true
 		}
 		if arg == "--run" {
 			run = true
@@ -120,6 +125,19 @@ func Commands(injector *do.Injector) bool {
 			log.Fatalf("error migration seeder: %v", err)
 		}
 		log.Println("seeder completed successfully")
+	}
+
+	if iamSeed {
+		synced, err := catalog.Sync(db)
+		if err != nil {
+			log.Fatalf("error cargando el catálogo de IAM: %v", err)
+		}
+		log.Printf("catálogo de IAM: %+v", synced)
+		seeded, err := catalog.SeedRoles(context.Background(), db)
+		if err != nil {
+			log.Fatalf("error cargando los roles de IAM: %v", err)
+		}
+		log.Printf("roles de IAM: %+v", seeded)
 	}
 
 	if scriptFlag {

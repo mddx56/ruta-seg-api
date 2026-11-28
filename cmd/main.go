@@ -26,6 +26,7 @@ import (
 	authRepo "github.com/Caknoooo/go-gin-clean-starter/modules/auth/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/backup"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dashboard"
+	"github.com/Caknoooo/go-gin-clean-starter/modules/iam"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device"
 	deviceinstallation "github.com/Caknoooo/go-gin-clean-starter/modules/device_installation"
 	finemodule "github.com/Caknoooo/go-gin-clean-starter/modules/fine"
@@ -175,6 +176,7 @@ func main() {
 	group.RegisterRoutes(server, injector)
 	backup.RegisterRoutes(server, injector)
 	dashboard.RegisterRoutes(server, injector)
+	iam.RegisterRoutes(server, injector)
 	realtime.RegisterRoutes(server, injector)
 
 	db, err := do.InvokeNamed[*gorm.DB](injector, constants.DB)

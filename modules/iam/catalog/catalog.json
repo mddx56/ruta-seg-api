@@ -1,0 +1,130 @@
+{
+  "clients": [
+    { "code": "web", "label": "SPA" },
+    { "code": "mobile", "label": "App móvil" }
+  ],
+  "action_labels": {
+    "view": "Ver",
+    "create": "Crear",
+    "update": "Editar",
+    "status": "Activar o desactivar",
+    "export": "Exportar",
+    "import": "Importar",
+    "login": "Iniciar sesión",
+    "view-details": "Ver detalle",
+    "quick-create": "Instalación rápida",
+    "uninstall": "Desinstalar",
+    "block": "Bloquear",
+    "reset-password": "Restablecer contraseña",
+    "assign-role": "Cambiar rol",
+    "register": "Registrar micro",
+    "void": "Anular",
+    "mark-read": "Marcar como leído",
+    "preferences": "Preferencias",
+    "manage": "Administrar",
+    "manage-access": "Administrar acceso",
+    "run": "Ejecutar",
+    "activate": "Activar alarma",
+    "deactivate": "Desactivar alarma"
+  },
+  "modules": [
+    { "code": "core", "label": "Sesión", "kind": "tenant", "sort": 0 },
+    { "code": "dashboard", "label": "Dashboard", "icon": "leaf", "kind": "tenant", "sort": 10 },
+    { "code": "monitoring", "label": "Monitoreo", "icon": "locate-fixed", "kind": "tenant", "sort": 20 },
+    { "code": "sales", "label": "Ventas", "icon": "dollar-sign", "kind": "tenant", "sort": 30 },
+    { "code": "users", "label": "Usuarios", "icon": "users", "kind": "tenant", "sort": 40 },
+    { "code": "devices", "label": "Dispositivos", "icon": "satellite-dish", "kind": "tenant", "sort": 50 },
+    { "code": "installations", "label": "Instalaciones", "icon": "wrench", "kind": "tenant", "sort": 60 },
+    { "code": "fleet", "label": "Gestión de flota", "icon": "truck", "kind": "tenant", "sort": 70 },
+    { "code": "micros", "label": "Micros", "icon": "bus", "kind": "tenant", "sort": 80 },
+    { "code": "alarms", "label": "Alarmas", "icon": "bell", "kind": "tenant", "sort": 90 },
+    { "code": "analysis", "label": "Análisis", "icon": "area-chart", "kind": "tenant", "sort": 100 },
+    { "code": "settings", "label": "Configuración", "icon": "settings", "kind": "tenant", "sort": 110 },
+    { "code": "notifications", "label": "Notificaciones", "icon": "bell", "kind": "tenant", "sort": 120 },
+    { "code": "profile", "label": "Perfil", "icon": "user", "kind": "tenant", "sort": 130 },
+    { "code": "iam", "label": "Administración", "icon": "shield-check", "kind": "tenant", "sort": 140 },
+    { "code": "platform", "label": "Plataforma", "icon": "building-2", "kind": "platform", "sort": 150 }
+  ],
+  "interfaces": [
+    { "code": "web.core.session", "client": "web", "module": "core", "label": "Sesión", "link": "/sign-in", "icon": "log-in", "sort": 0, "actions": ["login"] },
+    { "code": "web.dashboard.overview", "client": "web", "module": "dashboard", "label": "Dashboard", "link": "/dashboard", "icon": "leaf", "sort": 0, "actions": ["view"] },
+    { "code": "web.monitoring.live", "client": "web", "module": "monitoring", "label": "Monitoreo", "link": "/maps", "icon": "locate-fixed", "sort": 0, "actions": ["view"] },
+    { "code": "web.monitoring.history", "client": "web", "module": "monitoring", "label": "Historial", "link": "/history", "icon": "history", "sort": 1, "actions": ["view", "export"] },
+    { "code": "web.monitoring.positions", "client": "web", "module": "monitoring", "label": "Posiciones", "link": "/positions", "icon": "map-pinned", "sort": 2, "actions": ["view", "view-details"] },
+    { "code": "web.sales.subscriptions", "client": "web", "module": "sales", "label": "Suscripciones", "link": "/sales/subscriptions", "icon": "handshake", "sort": 0, "status": false, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.sales.coupons", "client": "web", "module": "sales", "label": "Cupones", "link": "/sales/coupons", "icon": "ticket-check", "sort": 1, "status": false, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.sales.discounts", "client": "web", "module": "sales", "label": "Descuentos", "link": "/sales/discounts", "icon": "piggy-bank", "sort": 2, "status": false, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.sales.plans", "client": "web", "module": "sales", "label": "Planes", "link": "/sales/plans", "icon": "gem", "sort": 3, "status": false, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.users.list", "client": "web", "module": "users", "label": "Usuarios", "link": "/users", "icon": "users", "sort": 0, "actions": ["view", "create", "update", "status", "block", "reset-password", "assign-role"] },
+    { "code": "web.devices.list", "client": "web", "module": "devices", "label": "Dispositivos", "link": "/devices", "icon": "satellite-dish", "sort": 0, "actions": ["view", "create", "update", "status", "export", "import"] },
+    { "code": "web.installations.list", "client": "web", "module": "installations", "label": "Instalaciones", "link": "/device-installations", "icon": "wrench", "sort": 0, "actions": ["view", "create", "quick-create", "uninstall"] },
+    { "code": "web.fleet.makes", "client": "web", "module": "fleet", "label": "Marcas", "link": "/makes", "icon": "warehouse", "sort": 0, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.fleet.models", "client": "web", "module": "fleet", "label": "Modelos", "link": "/models", "icon": "container", "sort": 1, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.fleet.vehicle-types", "client": "web", "module": "fleet", "label": "Tipos", "link": "/vehicle-types", "icon": "car-taxi-front", "sort": 2, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.fleet.vehicles", "client": "web", "module": "fleet", "label": "Vehículos", "link": "/vehicles", "icon": "car", "sort": 3, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.micros.live-map", "client": "web", "module": "micros", "label": "Mapa en vivo", "link": "/micros/live-map", "icon": "locate-fixed", "sort": 0, "actions": ["view"] },
+    { "code": "web.micros.routes", "client": "web", "module": "micros", "label": "Rutas", "link": "/micros/routes", "icon": "repeat", "sort": 1, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.micros.geofences", "client": "web", "module": "micros", "label": "Geocercas", "link": "/micros/geofences", "icon": "map-pin", "sort": 2, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.micros.fares", "client": "web", "module": "micros", "label": "Tarifas", "link": "/micros/fares", "icon": "circle-dollar-sign", "sort": 3, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.micros.assignments", "client": "web", "module": "micros", "label": "Asignaciones", "link": "/micros/assignments", "icon": "container", "sort": 4, "actions": ["view", "create", "update", "status", "register"] },
+    { "code": "web.micros.laps", "client": "web", "module": "micros", "label": "Vueltas", "link": "/micros/laps", "icon": "refresh-ccw", "sort": 5, "actions": ["view"] },
+    { "code": "web.micros.fines", "client": "web", "module": "micros", "label": "Multas", "link": "/micros/fines", "icon": "ban", "sort": 6, "actions": ["view", "void"] },
+    { "code": "web.alarms.types", "client": "web", "module": "alarms", "label": "Tipos de alarma", "link": "/alarm-types", "icon": "bell", "sort": 0, "actions": ["view", "create"] },
+    { "code": "web.alarms.rules", "client": "web", "module": "alarms", "label": "Reglas", "link": "/alarm-rules", "icon": "wrench", "sort": 1, "actions": ["view", "create"] },
+    { "code": "web.analysis.overview", "client": "web", "module": "analysis", "label": "Análisis", "link": "/analysis", "icon": "area-chart", "sort": 0, "actions": ["view"] },
+    { "code": "web.settings.general", "client": "web", "module": "settings", "label": "Configuraciones", "link": "/settings", "icon": "settings", "sort": 0, "actions": ["view"] },
+    { "code": "web.notifications.inbox", "client": "web", "module": "notifications", "label": "Notificaciones", "link": "/notifications", "icon": "bell", "sort": 0, "actions": ["view", "mark-read", "preferences"] },
+    { "code": "web.iam.roles", "client": "web", "module": "iam", "label": "Roles", "link": "/iam/roles", "icon": "shield-check", "sort": 0, "actions": ["view", "manage"] },
+    { "code": "web.iam.audit", "client": "web", "module": "iam", "label": "Auditoría", "link": "/iam/audit", "icon": "history", "sort": 1, "actions": ["view"] },
+    { "code": "web.iam.simulator", "client": "web", "module": "iam", "label": "Simulador de permisos", "link": "/iam/simulator", "icon": "flask-conical", "sort": 2, "actions": ["view"] },
+    { "code": "web.platform.tenants", "client": "web", "module": "platform", "label": "Empresas", "link": "/tenants", "icon": "building-2", "sort": 0, "actions": ["view", "create", "update", "status", "manage-access"] },
+    { "code": "web.platform.templates", "client": "web", "module": "platform", "label": "Plantillas de roles", "link": "/iam/templates", "icon": "copy", "sort": 1, "actions": ["view", "manage"] },
+    { "code": "web.platform.catalog", "client": "web", "module": "platform", "label": "Catálogo", "link": "/iam/catalog", "icon": "list-tree", "sort": 2, "actions": ["view", "manage"] },
+    { "code": "web.platform.audit", "client": "web", "module": "platform", "label": "Auditoría de plataforma", "link": "/iam/platform-audit", "icon": "scroll-text", "sort": 3, "actions": ["view"] },
+    { "code": "web.platform.app-versions", "client": "web", "module": "platform", "label": "Versión de la app", "link": "/app-version", "icon": "smartphone", "sort": 4, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.platform.backup", "client": "web", "module": "platform", "label": "Backup", "link": "/backup", "icon": "database", "sort": 5, "actions": ["run"] },
+    { "code": "web.platform.log-socket", "client": "web", "module": "platform", "label": "Log del socket", "link": "/log-socket", "icon": "activity", "sort": 6, "actions": ["view"] },
+    { "code": "mobile.core.session", "client": "mobile", "module": "core", "label": "Sesión", "link": "/login", "icon": "log-in", "sort": 0, "actions": ["login"] },
+    { "code": "mobile.monitoring.map", "client": "mobile", "module": "monitoring", "label": "Mapa", "link": "/map", "icon": "locate-fixed", "sort": 0, "actions": ["view"] },
+    { "code": "mobile.monitoring.history", "client": "mobile", "module": "monitoring", "label": "Historial", "link": "/history", "icon": "history", "sort": 1, "actions": ["view"] },
+    { "code": "mobile.fleet.vehicles", "client": "mobile", "module": "fleet", "label": "Mis vehículos", "link": "/vehicles", "icon": "car", "sort": 0, "actions": ["view", "update"] },
+    { "code": "mobile.alarms.control", "client": "mobile", "module": "alarms", "label": "Alarmas", "link": "/alarms", "icon": "bell", "sort": 0, "actions": ["view", "activate", "deactivate"] },
+    { "code": "mobile.notifications.inbox", "client": "mobile", "module": "notifications", "label": "Notificaciones", "link": "/notifications", "icon": "bell", "sort": 0, "actions": ["view", "mark-read", "preferences"] },
+    { "code": "mobile.profile.account", "client": "mobile", "module": "profile", "label": "Mi cuenta", "link": "/profile", "icon": "user", "sort": 0, "actions": ["view", "update"] }
+  ],
+  "seed_roles": [
+    {
+      "code": "admin",
+      "name": "Administrador",
+      "description": "Administra su empresa",
+      "legacy_role": "admin",
+      "create_when": "always",
+      "default": false,
+      "grants": [
+        { "match": ["web.core.*", "web.dashboard.*", "web.monitoring.*", "web.users.*", "web.devices.*", "web.installations.*", "web.fleet.*", "web.micros.*", "web.alarms.*", "web.notifications.*", "web.iam.*", "mobile.*"], "scope": "tenant" }
+      ]
+    },
+    {
+      "code": "user",
+      "name": "Usuario",
+      "description": "Cliente final: ve y controla sus propios vehículos",
+      "legacy_role": "user",
+      "create_when": "always",
+      "default": true,
+      "grants": [
+        { "match": ["web.core.session.login", "web.monitoring.live.view", "web.monitoring.history.view", "web.monitoring.positions.view", "web.notifications.inbox.*", "mobile.*"], "scope": "tenant" }
+      ]
+    },
+    {
+      "code": "installer",
+      "name": "Instalador",
+      "description": "Instala y administra dispositivos",
+      "legacy_role": "installer",
+      "create_when": "has_legacy_users",
+      "default": false,
+      "grants": [
+        { "match": ["web.core.session.login", "web.devices.list.*", "web.installations.list.*", "web.fleet.vehicles.*", "web.fleet.makes.view", "web.fleet.makes.create", "web.fleet.models.view", "web.fleet.models.create", "web.fleet.vehicle-types.view", "web.fleet.vehicle-types.create", "web.notifications.inbox.*"], "scope": "tenant" }
+      ]
+    }
+  ]
+}
