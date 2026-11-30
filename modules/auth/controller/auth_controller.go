@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	authDto "github.com/Caknoooo/go-gin-clean-starter/modules/auth/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
@@ -18,26 +17,27 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/samber/do"
 	"gorm.io/gorm"
 )
 
+// authKnownErrors son los errores de negocio cuyo texto ya está escrito para el usuario final.
+var authKnownErrors = []error{
+	dto.ErrCreateUser, dto.ErrGetUserById, dto.ErrGetUserByEmail, dto.ErrEmailAlreadyExists, dto.ErrUpdateUser,
+	dto.ErrUserNotFound, dto.ErrEmailNotFound, dto.ErrDeleteUser, dto.ErrTokenInvalid, dto.ErrTokenExpired,
+	dto.ErrAccountAlreadyVerified, dto.ErrUsernameAlreadyExists, dto.ErrCurrentPasswordInvalid,
+	authDto.ErrRefreshTokenNotFound, authDto.ErrRefreshTokenExpired, authDto.ErrInvalidCredentials,
+	authDto.ErrPasswordResetToken, authDto.ErrUserBlocked, authDto.ErrUserDisabled, authDto.ErrLoginRateLimited,
+	authDto.ErrLoginIdentifierRequired,
+}
+
+func friendly(err error) string {
+	return utils.FriendlyError(err, authKnownErrors)
+}
+
 func formatValidationError(err error) string {
-	var valErrs validator.ValidationErrors
-	if errors.As(err, &valErrs) {
-		var errMsgs []string
-		for _, e := range valErrs {
-			if e.Field() == "Password" && (e.Tag() == "min" || e.Tag() == "password") {
-				errMsgs = append(errMsgs, "el minimo es 4 para contraseña")
-			} else {
-				errMsgs = append(errMsgs, e.Error())
-			}
-		}
-		return strings.Join(errMsgs, ", ")
-	}
-	return err.Error()
+	return friendly(err)
 }
 
 type (
@@ -47,6 +47,8 @@ type (
 		Login(ctx *gin.Context)
 		RefreshToken(ctx *gin.Context)
 		Logout(ctx *gin.Context)
+		Sessions(ctx *gin.Context)
+		LogoutOthers(ctx *gin.Context)
 		SendVerificationEmail(ctx *gin.Context)
 		VerifyEmail(ctx *gin.Context)
 		SendPasswordReset(ctx *gin.Context)
@@ -88,21 +90,21 @@ func (c *authController) Register(ctx *gin.Context) {
 	// Not implemented - endpoint disabled for security reasons
 	// var req dto.UserCreateRequest
 	// if err := ctx.ShouldBind(&req); err != nil {
-	// 	res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, formatValidationError(err), nil)
+	// 	res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 	// 	ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 	// 	return
 	// }
 
 	// // Validate request
 	// if err := c.authValidation.ValidateRegisterRequest(req); err != nil {
-	// 	res := utils.BuildResponseFailed("Validation failed", formatValidationError(err), nil)
+	// 	res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, friendly(err), nil)
 	// 	ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 	// 	return
 	// }
 
 	// result, err := c.authService.Register(ctx.Request.Context(), req)
 	// if err != nil {
-	// 	res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_REGISTER_USER, err.Error(), nil)
+	// 	res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_REGISTER_USER, friendly(err), nil)
 	// 	ctx.JSON(http.StatusBadRequest, res)
 	// 	return
 	// }
@@ -127,20 +129,20 @@ func (c *authController) Register(ctx *gin.Context) {
 func (c *authController) Signup(ctx *gin.Context) {
 	var req dto.UserCreateRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, formatValidationError(err), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	if err := c.authValidation.ValidateRegisterRequest(req); err != nil {
-		res := utils.BuildResponseFailed("Validation failed", formatValidationError(err), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, friendly(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	result, err := c.authService.Signup(ctx.Request.Context(), req)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_REGISTER_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_REGISTER_USER, friendly(err), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -162,14 +164,14 @@ func (c *authController) Signup(ctx *gin.Context) {
 func (c *authController) Login(ctx *gin.Context) {
 	var req dto.UserLoginRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, response)
 		return
 	}
 
 	// Validate request
 	if err := c.authValidation.ValidateLoginRequest(req); err != nil {
-		res := utils.BuildResponseFailed("Validation failed", err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, friendly(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
@@ -183,7 +185,7 @@ func (c *authController) Login(ctx *gin.Context) {
 		case errors.Is(err, authDto.ErrUserBlocked), errors.Is(err, authDto.ErrUserDisabled):
 			statusCode = http.StatusLocked // 423
 		}
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_LOGIN, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_LOGIN, friendly(err), nil)
 		ctx.JSON(statusCode, res)
 		return
 	}
@@ -206,14 +208,14 @@ func (c *authController) Login(ctx *gin.Context) {
 func (c *authController) RefreshToken(ctx *gin.Context) {
 	var req authDto.RefreshTokenRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	result, err := c.authService.RefreshToken(ctx.Request.Context(), req)
 	if err != nil {
-		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_REFRESH_TOKEN, err.Error(), nil)
+		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_REFRESH_TOKEN, friendly(err), nil)
 		ctx.JSON(http.StatusUnauthorized, res)
 		return
 	}
@@ -237,13 +239,56 @@ func (c *authController) Logout(ctx *gin.Context) {
 
 	err := c.authService.Logout(ctx.Request.Context(), userId)
 	if err != nil {
-		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_LOGOUT, err.Error(), nil)
+		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_LOGOUT, friendly(err), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
 
 	res := utils.BuildResponseSuccess(authDto.MESSAGE_SUCCESS_LOGOUT, nil)
 	ctx.JSON(http.StatusOK, res)
+}
+
+// Sessions godoc
+// @Summary      Sesiones abiertas
+// @Description  Cantidad de sesiones abiertas del usuario y la fecha del último inicio de sesión
+// @Tags         auth
+// @Produce      json
+// @Success      200  {object}  utils.Response
+// @Router       /api/auth/sessions [get]
+func (c *authController) Sessions(ctx *gin.Context) {
+	userId := ctx.MustGet("user_id").(string)
+
+	result, err := c.authService.Sessions(ctx.Request.Context(), userId)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("No pudimos consultar tus sesiones", friendly(err), nil))
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("Sesiones consultadas", result))
+}
+
+// LogoutOthers godoc
+// @Summary      Cerrar las demás sesiones
+// @Description  Revoca los refresh token del usuario salvo el de esta sesión
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request  body  authDto.LogoutOthersRequest  true  "Refresh token de esta sesión"
+// @Success      200  {object}  utils.Response
+// @Router       /api/auth/sessions/others [delete]
+func (c *authController) LogoutOthers(ctx *gin.Context) {
+	userId := ctx.MustGet("user_id").(string)
+
+	var req authDto.LogoutOthersRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("No pudimos cerrar las demás sesiones", utils.HumanizeBindingError(err), nil))
+		return
+	}
+
+	if err := c.authService.LogoutOthers(ctx.Request.Context(), userId, req.RefreshToken); err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("No pudimos cerrar las demás sesiones", friendly(err), nil))
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("Cerraste las demás sesiones", nil))
 }
 
 // SendVerificationEmail godoc
@@ -259,14 +304,14 @@ func (c *authController) Logout(ctx *gin.Context) {
 func (c *authController) SendVerificationEmail(ctx *gin.Context) {
 	var req dto.SendVerificationEmailRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	err := c.authService.SendVerificationEmail(ctx.Request.Context(), req)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, friendly(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
@@ -288,14 +333,14 @@ func (c *authController) SendVerificationEmail(ctx *gin.Context) {
 func (c *authController) VerifyEmail(ctx *gin.Context) {
 	var req dto.VerifyEmailRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	result, err := c.authService.VerifyEmail(ctx.Request.Context(), req)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_VERIFY_EMAIL, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_VERIFY_EMAIL, friendly(err), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -317,14 +362,14 @@ func (c *authController) VerifyEmail(ctx *gin.Context) {
 func (c *authController) SendPasswordReset(ctx *gin.Context) {
 	var req authDto.SendPasswordResetRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	err := c.authService.SendPasswordReset(ctx.Request.Context(), req)
 	if err != nil {
-		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_SEND_PASSWORD_RESET, err.Error(), nil)
+		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_SEND_PASSWORD_RESET, friendly(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
@@ -346,14 +391,14 @@ func (c *authController) SendPasswordReset(ctx *gin.Context) {
 func (c *authController) ResetPassword(ctx *gin.Context) {
 	var req authDto.ResetPasswordRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	err := c.authService.ResetPassword(ctx.Request.Context(), req)
 	if err != nil {
-		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_RESET_PASSWORD, err.Error(), nil)
+		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_RESET_PASSWORD, friendly(err), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -441,7 +486,7 @@ func (c *authController) GoogleCallback(ctx *gin.Context) {
 
 	result, err := c.authService.GoogleCallback(callbackCtx, code)
 	if err != nil {
-		renderOAuthResult(ctx, http.StatusOK, googleAuthError(err.Error()))
+		renderOAuthResult(ctx, http.StatusOK, googleAuthError(friendly(err)))
 		return
 	}
 

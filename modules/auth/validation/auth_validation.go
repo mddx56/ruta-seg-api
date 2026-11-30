@@ -1,8 +1,6 @@
 package validation
 
 import (
-	"errors"
-
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/dto"
 	userDto "github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
 	"github.com/go-playground/validator/v10"
@@ -29,7 +27,7 @@ func (v *AuthValidation) ValidateRegisterRequest(req userDto.UserCreateRequest) 
 
 func (v *AuthValidation) ValidateLoginRequest(req userDto.UserLoginRequest) error {
 	if (req.Email == nil || *req.Email == "") && (req.Username == nil || *req.Username == "") {
-		return errors.New("email o username requerido")
+		return dto.ErrLoginIdentifierRequired
 	}
 	return v.validate.Struct(req)
 }

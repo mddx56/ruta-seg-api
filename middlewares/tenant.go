@@ -98,3 +98,13 @@ func setTenant(ctx *gin.Context, id uuid.UUID) {
 func isInfraPath(path string) bool {
 	return !strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/api/health")
 }
+
+// RequestedTenantID devuelve el tenant pedido explícitamente en el request (X-Tenant, ?tenant= o dominio).
+func RequestedTenantID(ctx *gin.Context) (uuid.UUID, bool) {
+	requested, ok := ctx.Get(contextKeyRequestedTenantID)
+	if !ok {
+		return uuid.Nil, false
+	}
+	id, isUUID := requested.(uuid.UUID)
+	return id, isUUID
+}

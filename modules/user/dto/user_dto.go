@@ -3,6 +3,7 @@ package dto
 import (
 	"errors"
 	"mime/multipart"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,18 +11,18 @@ import (
 
 const (
 	// Failed
-	MESSAGE_FAILED_GET_DATA_FROM_BODY = "fallo obtener datos del body"
-	MESSAGE_FAILED_REGISTER_USER      = "fallo crear usuario"
-	MESSAGE_FAILED_GET_LIST_USER      = "fallo obtener lista de usuarios"
-	MESSAGE_FAILED_TOKEN_NOT_VALID    = "token no valido"
-	MESSAGE_FAILED_TOKEN_NOT_FOUND    = "token no encontrado"
-	MESSAGE_FAILED_GET_USER           = "fallo obtener usuario"
-	MESSAGE_FAILED_LOGIN              = "fallo iniciar sesion"
-	MESSAGE_FAILED_UPDATE_USER        = "fallo actualizar usuario"
-	MESSAGE_FAILED_DELETE_USER        = "fallo eliminar usuario"
-	MESSAGE_FAILED_PROSES_REQUEST     = "fallo procesar solicitud"
-	MESSAGE_FAILED_DENIED_ACCESS      = "acceso denegado"
-	MESSAGE_FAILED_VERIFY_EMAIL       = "fallo verificar email"
+	MESSAGE_FAILED_GET_DATA_FROM_BODY = "Revisa los datos ingresados"
+	MESSAGE_FAILED_REGISTER_USER      = "No se pudo crear la cuenta"
+	MESSAGE_FAILED_GET_LIST_USER      = "No se pudo cargar la lista de usuarios"
+	MESSAGE_FAILED_TOKEN_NOT_VALID    = "El enlace no es válido"
+	MESSAGE_FAILED_TOKEN_NOT_FOUND    = "No encontramos el enlace"
+	MESSAGE_FAILED_GET_USER           = "No se pudo cargar el usuario"
+	MESSAGE_FAILED_LOGIN              = "No se pudo iniciar sesión"
+	MESSAGE_FAILED_UPDATE_USER        = "No se pudo actualizar el usuario"
+	MESSAGE_FAILED_DELETE_USER        = "No se pudo eliminar el usuario"
+	MESSAGE_FAILED_PROSES_REQUEST     = "No se pudo procesar la solicitud"
+	MESSAGE_FAILED_DENIED_ACCESS      = "No tienes permiso para hacer esto"
+	MESSAGE_FAILED_VERIFY_EMAIL       = "No se pudo verificar el correo"
 
 	// Success
 	MESSAGE_SUCCESS_REGISTER_USER           = "usuario creado correctamente"
@@ -35,25 +36,25 @@ const (
 )
 
 var (
-	ErrCreateUser             = errors.New("fallo crear usuario")
-	ErrGetUserById            = errors.New("fallo obtener usuario por id")
-	ErrGetUserByEmail         = errors.New("fallo obtener usuario por email")
-	ErrEmailAlreadyExists     = errors.New("email ya existe")
-	ErrUpdateUser             = errors.New("fallo actualizar usuario")
-	ErrUserNotFound           = errors.New("usuario no encontrado")
-	ErrEmailNotFound          = errors.New("email no encontrado")
-	ErrDeleteUser             = errors.New("fallo eliminar usuario")
-	ErrTokenInvalid           = errors.New("token invalid")
-	ErrTokenExpired           = errors.New("token expirado")
-	ErrAccountAlreadyVerified = errors.New("cuenta ya verificada")
-	ErrUsernameAlreadyExists  = errors.New("username ya existe")
-	ErrCurrentPasswordInvalid = errors.New("contraseña actual incorrecta")
+	ErrCreateUser             = errors.New("No pudimos crear la cuenta. Inténtalo de nuevo.")
+	ErrGetUserById            = errors.New("No encontramos ese usuario.")
+	ErrGetUserByEmail         = errors.New("No encontramos una cuenta con ese correo.")
+	ErrEmailAlreadyExists     = errors.New("Ese correo ya está registrado. Inicia sesión o usa otro correo.")
+	ErrUpdateUser             = errors.New("No pudimos guardar los cambios. Inténtalo de nuevo.")
+	ErrUserNotFound           = errors.New("No encontramos ese usuario.")
+	ErrEmailNotFound          = errors.New("No encontramos una cuenta con ese correo.")
+	ErrDeleteUser             = errors.New("No pudimos eliminar el usuario. Inténtalo de nuevo.")
+	ErrTokenInvalid           = errors.New("El enlace no es válido. Pide uno nuevo.")
+	ErrTokenExpired           = errors.New("El enlace venció. Pide uno nuevo.")
+	ErrAccountAlreadyVerified = errors.New("Tu cuenta ya está verificada.")
+	ErrUsernameAlreadyExists  = errors.New("Ese nombre de usuario ya está en uso. Elige otro.")
+	ErrCurrentPasswordInvalid = errors.New("La contraseña actual no es correcta.")
 )
 
 type (
 	UserCreateRequest struct {
 		Name       string                `json:"name" form:"name" binding:"required,min=2,max=100"`
-		Username   *string               `json:"username" form:"username" binding:"omitempty,min=4,max=20"`
+		Username   *string               `json:"username" form:"username" binding:"omitzero,min=4,max=20"`
 		TelpNumber string                `json:"telp_number" form:"telp_number" binding:"omitempty,min=7,max=20"`
 		Email      string                `json:"email" form:"email" binding:"required,email"`
 		Password   string                `json:"password" form:"password" binding:"required,min=4"`
@@ -82,7 +83,7 @@ type (
 	// UserMeUpdateRequest permite actualizar perfil sin contraseña.
 	UserMeUpdateRequest struct {
 		Name       string  `json:"name" binding:"omitempty,min=2,max=100"`
-		Username   *string `json:"username" binding:"omitempty,min=4,max=20"`
+		Username   *string `json:"username" binding:"omitzero,min=4,max=20"`
 		TelpNumber string  `json:"telp_number" binding:"omitempty,min=7,max=20"`
 		Email      string  `json:"email" binding:"omitempty,email"`
 		ImageUrl   *string `json:"image_url" binding:"omitempty"`
@@ -190,3 +191,15 @@ type (
 		Username string `json:"username"`
 	}
 )
+
+// NormalizeOptionalUsername trata un username vacío o con solo espacios como "no enviado".
+func NormalizeOptionalUsername(username *string) *string {
+	if username == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*username)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}

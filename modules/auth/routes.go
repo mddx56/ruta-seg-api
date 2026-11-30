@@ -28,6 +28,8 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 		authRoutes.POST("/login", authController.Login)
 		authRoutes.POST("/refresh", authController.RefreshToken)
 		authRoutes.POST("/logout", middlewares.Authenticate(jwtService), authController.Logout)
+		authRoutes.GET("/sessions", middlewares.Authenticate(jwtService), authController.Sessions)
+		authRoutes.DELETE("/sessions/others", middlewares.Authenticate(jwtService), authController.LogoutOthers)
 		authRoutes.POST("/send-verification-email", authController.SendVerificationEmail)
 		authRoutes.POST("/verify-email", authController.VerifyEmail)
 		authRoutes.POST("/send-password-reset", authController.SendPasswordReset)

@@ -16,6 +16,12 @@ import (
 	"gorm.io/gorm"
 )
 
+var userKnownErrors = []error{
+	dto.ErrCreateUser, dto.ErrGetUserById, dto.ErrGetUserByEmail, dto.ErrEmailAlreadyExists, dto.ErrUpdateUser,
+	dto.ErrUserNotFound, dto.ErrEmailNotFound, dto.ErrDeleteUser, dto.ErrTokenInvalid, dto.ErrTokenExpired,
+	dto.ErrAccountAlreadyVerified, dto.ErrUsernameAlreadyExists, dto.ErrCurrentPasswordInvalid,
+}
+
 type (
 	UserController interface {
 		Me(ctx *gin.Context)
@@ -72,7 +78,7 @@ func (c *userController) GetAllUser(ctx *gin.Context) {
 
 	users, total, err := pagination.PaginatedQueryWithIncludable[query.User](c.db.WithContext(ctx.Request.Context()), filter)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -129,7 +135,7 @@ func (c *userController) GetAllSimple(ctx *gin.Context) {
 		Where("role = ?", constants.ENUM_ROLE_USER).
 		Order("name asc").
 		Find(&users).Error; err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_LIST_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_LIST_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusInternalServerError, res)
 		return
 	}
@@ -153,7 +159,7 @@ func (c *userController) Me(ctx *gin.Context) {
 
 	result, err := c.userService.GetUserById(ctx.Request.Context(), userId)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -178,14 +184,14 @@ func (c *userController) UpdateMe(ctx *gin.Context) {
 
 	var req dto.UserMeUpdateRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	result, err := c.userService.UpdateMe(ctx.Request.Context(), userId, req)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -210,13 +216,13 @@ func (c *userController) ChangeMyPassword(ctx *gin.Context) {
 
 	var req dto.UserChangePasswordRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	if err := c.userService.ChangeMyPassword(ctx.Request.Context(), userId, req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -247,13 +253,13 @@ func (c *userController) AdminResetPassword(ctx *gin.Context) {
 
 	var req dto.AdminResetPasswordRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	if err := c.userService.AdminResetPassword(ctx.Request.Context(), targetUserId, req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -275,20 +281,20 @@ func (c *userController) AdminResetPassword(ctx *gin.Context) {
 func (c *userController) Create(ctx *gin.Context) {
 	var req dto.UserCreateRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	if err := c.userValidation.ValidateUserCreateRequest(req); err != nil {
-		res := utils.BuildResponseFailed("Fallo en la validación", err.Error(), nil)
+		res := utils.BuildResponseFailed("Fallo en la validación", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	result, err := c.userService.Create(ctx.Request.Context(), req)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_REGISTER_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_REGISTER_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -312,13 +318,13 @@ func (c *userController) Create(ctx *gin.Context) {
 func (c *userController) Update(ctx *gin.Context) {
 	var req dto.UserUpdateRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
 
 	if err := c.userValidation.ValidateUserUpdateRequest(req); err != nil {
-		res := utils.BuildResponseFailed("Fallo en la validación", err.Error(), nil)
+		res := utils.BuildResponseFailed("Fallo en la validación", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
@@ -329,7 +335,7 @@ func (c *userController) Update(ctx *gin.Context) {
 	// Fetch requesting user to check role
 	requestingUser, err := c.userService.GetUserById(ctx.Request.Context(), tokenUserId)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.AbortWithStatusJSON(http.StatusInternalServerError, res)
 		return
 	}
@@ -343,7 +349,7 @@ func (c *userController) Update(ctx *gin.Context) {
 
 	result, err := c.userService.Update(ctx.Request.Context(), req, pathId)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -367,7 +373,7 @@ func (c *userController) Update(ctx *gin.Context) {
 func (c *userController) UpdateBlockStatus(ctx *gin.Context) {
 	var req dto.UserBlockRequest
 	if err := ctx.ShouldBind(&req); err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, utils.HumanizeBindingError(err), nil)
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
 		return
 	}
@@ -391,7 +397,7 @@ func (c *userController) UpdateBlockStatus(ctx *gin.Context) {
 	currentUserID := ctx.MustGet("user_id").(string)
 	currentUser, err := c.userService.GetUserById(ctx.Request.Context(), currentUserID)
 	if err != nil {
-		res := utils.BuildResponseFailed("Failed to verify permissions", err.Error(), nil)
+		res := utils.BuildResponseFailed("Failed to verify permissions", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, res)
 		return
 	}
@@ -403,7 +409,7 @@ func (c *userController) UpdateBlockStatus(ctx *gin.Context) {
 	}
 
 	if err := c.userService.UpdateBlockStatus(ctx.Request.Context(), userId, *req.IsBlocked); err != nil {
-		res := utils.BuildResponseFailed("Fallo al cambiar estado del usuario", err.Error(), nil)
+		res := utils.BuildResponseFailed("Fallo al cambiar estado del usuario", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -430,7 +436,7 @@ func (c *userController) ChangeStatus(ctx *gin.Context) {
 	currentUserID := ctx.MustGet("user_id").(string)
 	currentUser, err := c.userService.GetUserById(ctx.Request.Context(), currentUserID)
 	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al verificar permisos", err.Error(), nil)
+		res := utils.BuildResponseFailed("Fallo al verificar permisos", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, res)
 		return
 	}
@@ -442,7 +448,7 @@ func (c *userController) ChangeStatus(ctx *gin.Context) {
 	}
 
 	if err := c.userService.ChangeStatus(ctx.Request.Context(), userId); err != nil {
-		res := utils.BuildResponseFailed("Fallo al cambiar estado del usuario", err.Error(), nil)
+		res := utils.BuildResponseFailed("Fallo al cambiar estado del usuario", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -474,7 +480,7 @@ func (c *userController) GetInstalledDevices(ctx *gin.Context) {
 	tokenUserId := ctx.MustGet("user_id").(string)
 	requestingUser, err := c.userService.GetUserById(ctx.Request.Context(), tokenUserId)
 	if err != nil {
-		res := utils.BuildResponseFailed("fallo al obtener permisos", err.Error(), nil)
+		res := utils.BuildResponseFailed("fallo al obtener permisos", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusInternalServerError, res)
 		return
 	}
@@ -482,7 +488,7 @@ func (c *userController) GetInstalledDevices(ctx *gin.Context) {
 
 	devices, err := c.userService.GetInstalledDevices(ctx.Request.Context(), userId, isAdmin)
 	if err != nil {
-		res := utils.BuildResponseFailed("fallo al obtener dispositivos", err.Error(), nil)
+		res := utils.BuildResponseFailed("fallo al obtener dispositivos", utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}
@@ -513,7 +519,7 @@ func (c *userController) GetById(ctx *gin.Context) {
 
 	result, err := c.userService.GetUserByIdOrEmail(ctx.Request.Context(), identifier)
 	if err != nil {
-		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, err.Error(), nil)
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, utils.FriendlyError(err, userKnownErrors), nil)
 		ctx.JSON(http.StatusBadRequest, res)
 		return
 	}

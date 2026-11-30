@@ -52,6 +52,8 @@ type AuthService interface {
 	Login(ctx context.Context, req userDto.UserLoginRequest) (dto.TokenResponse, error)
 	RefreshToken(ctx context.Context, req dto.RefreshTokenRequest) (dto.TokenResponse, error)
 	Logout(ctx context.Context, userId string) error
+	Sessions(ctx context.Context, userId string) (dto.SessionsResponse, error)
+	LogoutOthers(ctx context.Context, userId string, keepToken string) error
 	SendVerificationEmail(ctx context.Context, req userDto.SendVerificationEmailRequest) error
 	VerifyEmail(ctx context.Context, req userDto.VerifyEmailRequest) (userDto.VerifyEmailResponse, error)
 	SendPasswordReset(ctx context.Context, req dto.SendPasswordResetRequest) error
@@ -271,6 +273,15 @@ func (s *authService) incrementLoginAttempts(ctx context.Context, key string) {
 }
 
 func (s *authService) Register(ctx context.Context, req userDto.UserCreateRequest) (userDto.UserResponse, error) {
+	req.Username = userDto.NormalizeOptionalUsername(req.Username)
+	if req.Username != nil {
+		if _, usernameTaken, usernameErr := s.userRepository.CheckUsername(ctx, s.db, *req.Username); usernameErr != nil && usernameErr != gorm.ErrRecordNotFound {
+			return userDto.UserResponse{}, usernameErr
+		} else if usernameTaken {
+			return userDto.UserResponse{}, userDto.ErrUsernameAlreadyExists
+		}
+	}
+
 	_, isExist, err := s.userRepository.CheckEmail(ctx, s.db, req.Email)
 	if err != nil && err != gorm.ErrRecordNotFound {
 		return userDto.UserResponse{}, err
@@ -311,6 +322,15 @@ func (s *authService) Register(ctx context.Context, req userDto.UserCreateReques
 }
 
 func (s *authService) Signup(ctx context.Context, req userDto.UserCreateRequest) (userDto.UserResponse, error) {
+	req.Username = userDto.NormalizeOptionalUsername(req.Username)
+	if req.Username != nil {
+		if _, usernameTaken, usernameErr := s.userRepository.CheckUsername(ctx, s.db, *req.Username); usernameErr != nil && usernameErr != gorm.ErrRecordNotFound {
+			return userDto.UserResponse{}, usernameErr
+		} else if usernameTaken {
+			return userDto.UserResponse{}, userDto.ErrUsernameAlreadyExists
+		}
+	}
+
 	_, isExist, err := s.userRepository.CheckEmail(ctx, s.db, req.Email)
 	if err != nil && err != gorm.ErrRecordNotFound {
 		return userDto.UserResponse{}, err
@@ -529,6 +549,19 @@ func (s *authService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 
 func (s *authService) Logout(ctx context.Context, userId string) error {
 	return s.refreshTokenRepository.DeleteByUserID(ctx, s.db, userId)
+}
+
+func (s *authService) Sessions(ctx context.Context, userId string) (dto.SessionsResponse, error) {
+	summary, err := s.refreshTokenRepository.SessionSummary(ctx, s.db, userId)
+	if err != nil {
+		return dto.SessionsResponse{}, err
+	}
+	return dto.SessionsResponse{ActiveSessions: summary.ActiveSessions, LastLoginAt: summary.LastLoginAt}, nil
+}
+
+// LogoutOthers cierra las demás sesiones. Los access token ya emitidos siguen valiendo hasta que venzan (4 h), pero no pueden renovarse.
+func (s *authService) LogoutOthers(ctx context.Context, userId string, keepToken string) error {
+	return s.refreshTokenRepository.DeleteOthers(ctx, s.db, userId, keepToken)
 }
 
 func (s *authService) SendVerificationEmail(ctx context.Context, req userDto.SendVerificationEmailRequest) error {

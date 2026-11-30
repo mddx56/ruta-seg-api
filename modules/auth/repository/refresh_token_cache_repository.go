@@ -225,3 +225,23 @@ func (r *refreshTokenCacheRepository) getUserTokensFromCache(ctx context.Context
 	}
 	return members
 }
+
+func (r *refreshTokenCacheRepository) SessionSummary(ctx context.Context, tx *gorm.DB, userID string) (SessionSummary, error) {
+	return r.repo.SessionSummary(ctx, tx, userID)
+}
+
+func (r *refreshTokenCacheRepository) DeleteOthers(ctx context.Context, tx *gorm.DB, userID string, keepToken string) error {
+	tokens := r.getUserTokensFromCache(ctx, userID)
+	if err := r.repo.DeleteOthers(ctx, tx, userID, keepToken); err != nil {
+		return err
+	}
+	client := r.redis.Client()
+	for _, token := range tokens {
+		if token == keepToken {
+			continue
+		}
+		client.Del(ctx, rtTokenKey(token))
+		client.SRem(ctx, rtUserKey(userID), token)
+	}
+	return nil
+}
