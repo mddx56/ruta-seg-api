@@ -126,8 +126,8 @@ func verifyReferences(db *gorm.DB) {
 		}
 
 		var count int64
-		err := db.Session(&gorm.Session{NewDB: true}).
-			WithContext(stmt.Context).
+		// El contexto va dentro de la misma Session: un WithContext aparte volvería a copiar el WHERE del UPDATE.
+		err := db.Session(&gorm.Session{NewDB: true, Context: stmt.Context}).
 			Table(rel.FieldSchema.Table).
 			Where(clause.IN{Column: clause.Column{Name: reference.PrimaryKey.DBName}, Values: values}).
 			Count(&count).Error
