@@ -14,7 +14,7 @@ type MakeService interface {
 	Create(ctx context.Context, req dto.MakeCreateRequest) (dto.MakeResponse, error)
 	Update(ctx context.Context, req dto.MakeUpdateRequest) (dto.MakeResponse, error)
 	ChangeStatus(ctx context.Context, id uuid.UUID) error
-	FindAll(ctx context.Context) ([]dto.MakeResponse, error)
+	FindAll(ctx context.Context, vehicleTypeID *uuid.UUID) ([]dto.MakeResponse, error)
 	FindByID(ctx context.Context, id uuid.UUID) (dto.MakeResponse, error)
 }
 
@@ -72,8 +72,8 @@ func (s  *makeService) ChangeStatus(ctx context.Context, id uuid.UUID) error {
 	return s.repo.ChangeStatus(ctx, id)
 }
 
-func (s *makeService) FindAll(ctx context.Context) ([]dto.MakeResponse, error) {
-	makes, err := s.repo.FindAll(ctx)
+func (s *makeService) FindAll(ctx context.Context, vehicleTypeID *uuid.UUID) ([]dto.MakeResponse, error) {
+	makes, err := s.repo.FindAll(ctx, vehicleTypeID)
 	if err != nil {
 		return nil, err
 	}

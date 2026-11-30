@@ -37,6 +37,7 @@ var Tables = map[string]Mode{
 	"users":                    Strict,
 	"devices":                  Strict,
 	"vehicles":                 Strict,
+	"vehicle_photos":           Strict,
 	"device_installations":     Strict,
 	"groups":                   Strict,
 	"geofences":                Strict,

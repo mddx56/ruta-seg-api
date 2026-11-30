@@ -31,6 +31,7 @@ func RegisterRoutes(router *gin.Engine, injector *do.Injector) {
 		vehicleGroup.GET("/by-chassis/:chassis", middlewares.Authenticate(jwtService), vehicleController.FindByChassisFull)
 		vehicleGroup.GET("/:id", middlewares.Authenticate(jwtService), vehicleController.FindByID)
 		vehicleGroup.PUT("/:id", middlewares.Authenticate(jwtService), vehicleController.Update)
+		vehicleGroup.GET("/:id/history", middlewares.Authenticate(jwtService), vehicleController.History)
 		vehicleGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), vehicleController.ChangeStatus)
 	}
 }

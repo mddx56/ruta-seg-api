@@ -16,6 +16,9 @@ type Vehicle struct {
 	Color       *string   `gorm:"type:text" json:"color,omitempty"`
 	PhotoURL    *string   `gorm:"type:text" json:"photo_url,omitempty"`
 
+	CreatedByID *uuid.UUID `gorm:"type:uuid" json:"created_by_id,omitempty"`
+	UpdatedByID *uuid.UUID `gorm:"type:uuid" json:"updated_by_id,omitempty"`
+
 	UserID uuid.UUID `gorm:"type:uuid;not null" json:"user_id"`
 	User   *User     `gorm:"foreignKey:UserID" json:"user,omitempty"`
 

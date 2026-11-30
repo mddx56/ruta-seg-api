@@ -125,11 +125,23 @@ func (c  *modelController) ChangeStatus(ctx *gin.Context) {
 // @Tags         models
 // @Accept       json
 // @Produce      json
+// @Param        vehicle_type_id  query  string  false  "Filtrar por tipo de vehículo"
+// @Param        make_id          query  string  false  "Filtrar por marca"
 // @Success      200  {object}  utils.Response
 // @Failure      500  {object}  utils.Response
 // @Router       /api/models [get]
 func (c *modelController) FindAll(ctx *gin.Context) {
-	res, err := c.service.FindAll(ctx.Request.Context())
+	vehicleTypeID, err := utils.OptionalUUIDQuery(ctx, "vehicle_type_id")
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, err.Error(), nil))
+		return
+	}
+	makeID, err := utils.OptionalUUIDQuery(ctx, "make_id")
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, err.Error(), nil))
+		return
+	}
+	res, err := c.service.FindAll(ctx.Request.Context(), dto.ModelFilter{VehicleTypeID: vehicleTypeID, MakeID: makeID})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
 		return

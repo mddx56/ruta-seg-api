@@ -15,6 +15,10 @@ type Model struct {
 	MakeID uuid.UUID `gorm:"type:uuid;not null" json:"make_id"`
 	Make   *Make     `gorm:"foreignKey:MakeID" json:"make,omitempty"`
 
+	SubtypeID *uuid.UUID      `gorm:"type:uuid" json:"subtype_id,omitempty"`
+	Subtype   *VehicleSubtype `gorm:"foreignKey:SubtypeID" json:"subtype,omitempty"`
+	EngineCC  *int            `gorm:"type:int" json:"engine_cc,omitempty"`
+
 	Vehicles []Vehicle `gorm:"foreignKey:ModelID" json:"vehicles,omitempty"`
 
 	Timestamp

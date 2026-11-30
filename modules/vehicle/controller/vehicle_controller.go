@@ -1,12 +1,14 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/query"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/actor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
@@ -25,11 +27,56 @@ type VehicleController interface {
 	GetMyVehicles(ctx *gin.Context)
 	GetSimple(ctx *gin.Context)
 	FindByChassisFull(ctx *gin.Context)
+	History(ctx *gin.Context)
 }
 
 type vehicleController struct {
 	service service.VehicleService
 	db      *gorm.DB
+}
+
+var vehicleBusinessErrors = []error{service.ErrVehicleNotFound, service.ErrForbidden}
+
+var vehicleBusinessMessages = []string{
+	dto.MESSAGE_FAILED_DUPLICATE_PLACA,
+	dto.MESSAGE_FAILED_DUPLICATE_CHASSIS,
+	dto.MESSAGE_FAILED_PLATE_REQUIRED,
+	dto.MESSAGE_FAILED_CHASSIS_REQUIRED,
+}
+
+// respondError traduce el error del servicio a un código HTTP y un mensaje que cualquier persona entienda.
+func respondError(ctx *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrVehicleNotFound):
+		ctx.JSON(http.StatusNotFound, utils.BuildResponseFailed(dto.MESSAGE_FAILED_INVALID_ID, service.ErrVehicleNotFound.Error(), nil))
+		return
+	case errors.Is(err, service.ErrForbidden):
+		ctx.JSON(http.StatusForbidden, utils.BuildResponseFailed(service.ErrForbidden.Error(), service.ErrForbidden.Error(), nil))
+		return
+	}
+	for _, message := range vehicleBusinessMessages {
+		if err.Error() == message {
+			ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, message, nil))
+			return
+		}
+	}
+	ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, utils.FriendlyError(err, vehicleBusinessErrors), nil))
+}
+
+func requireActor(ctx *gin.Context) (actor.Actor, bool) {
+	who, ok := actor.FromContext(ctx)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, utils.BuildResponseFailed("No autorizado", "Tu sesión no es válida. Vuelve a iniciar sesión.", nil))
+	}
+	return who, ok
+}
+
+func denyOwnersOnly(ctx *gin.Context, who actor.Actor) bool {
+	if who.OwnsOnly() {
+		respondError(ctx, service.ErrForbidden)
+		return true
+	}
+	return false
 }
 
 func NewVehicleController(injector *do.Injector) (VehicleController, error) {
@@ -53,15 +100,22 @@ func NewVehicleController(injector *do.Injector) (VehicleController, error) {
 // @Failure      500      {object}  utils.Response
 // @Router       /api/vehicles [post]
 func (c *vehicleController) Create(ctx *gin.Context) {
-	var req dto.VehicleCreateRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, err.Error(), nil))
+	who, ok := requireActor(ctx)
+	if !ok {
 		return
 	}
+	var req dto.VehicleCreateRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, utils.HumanizeBindingError(err), nil))
+		return
+	}
+	if who.OwnsOnly() {
+		req.UserID = who.UserID
+	}
 
-	res, err := c.service.Create(ctx.Request.Context(), req)
+	res, err := c.service.Create(ctx.Request.Context(), who, req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
+		respondError(ctx, err)
 		return
 	}
 
@@ -81,23 +135,26 @@ func (c *vehicleController) Create(ctx *gin.Context) {
 // @Failure      500      {object}  utils.Response
 // @Router       /api/vehicles/{id} [put]
 func (c *vehicleController) Update(ctx *gin.Context) {
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
 	var req dto.VehicleUpdateRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, err.Error(), nil))
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, utils.HumanizeBindingError(err), nil))
 		return
 	}
 
-	idStr := ctx.Param("id")
-	id, err := uuid.Parse(idStr)
+	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_INVALID_ID, err.Error(), nil))
+		respondError(ctx, service.ErrVehicleNotFound)
 		return
 	}
 	req.ID = id
 
-	res, err := c.service.Update(ctx.Request.Context(), req)
+	res, err := c.service.Update(ctx.Request.Context(), who, req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
+		respondError(ctx, err)
 		return
 	}
 
@@ -116,14 +173,18 @@ func (c *vehicleController) Update(ctx *gin.Context) {
 // @Failure      500  {object}  utils.Response
 // @Router       /api/vehicles/{id}/status [patch]
 func (c  *vehicleController) ChangeStatus(ctx *gin.Context) {
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
 	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("ID Invalido", err.Error(), nil))
+		respondError(ctx, service.ErrVehicleNotFound)
 		return
 	}
 
-	if err := c.service.ChangeStatus(ctx.Request.Context(), id); err != nil {
-		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("Fallo procesar solicitud", err.Error(), nil))
+	if err := c.service.ChangeStatus(ctx.Request.Context(), who, id); err != nil {
+		respondError(ctx, err)
 		return
 	}
 
@@ -146,8 +207,16 @@ func (c  *vehicleController) ChangeStatus(ctx *gin.Context) {
 // @Failure      500  {object}  utils.Response
 // @Router       /api/vehicles [get]
 func (c *vehicleController) FindAll(ctx *gin.Context) {
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
 	var filter = &query.VehicleFilter{}
 	filter.BindPagination(ctx)
+	if who.OwnsOnly() {
+		owner := who.UserID
+		filter.OwnerID = &owner
+	}
 
 	if err := ctx.ShouldBindQuery(filter); err != nil {
 		res := utils.BuildResponseFailed("Fallo al bindear parametros de paginacion", err.Error(), nil)
@@ -205,16 +274,19 @@ func (c *vehicleController) GetMyVehicles(ctx *gin.Context) {
 }
 
 func (c *vehicleController) FindByID(ctx *gin.Context) {
-	idStr := ctx.Param("id")
-	id, err := uuid.Parse(idStr)
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_INVALID_ID, err.Error(), nil))
+		respondError(ctx, service.ErrVehicleNotFound)
 		return
 	}
 
-	res, err := c.service.FindByID(ctx.Request.Context(), id)
+	res, err := c.service.FindByID(ctx.Request.Context(), who, id)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
+		respondError(ctx, err)
 		return
 	}
 
@@ -232,6 +304,10 @@ func (c *vehicleController) FindByID(ctx *gin.Context) {
 // @Failure      500  {object}  utils.Response
 // @Router       /api/vehicles/simple [get]
 func (c *vehicleController) GetSimple(ctx *gin.Context) {
+	who, ok := requireActor(ctx)
+	if !ok || denyOwnersOnly(ctx, who) {
+		return
+	}
 	available := ctx.Query("available") == "true"
 	res, err := c.service.GetSimple(ctx.Request.Context(), available)
 	if err != nil {
@@ -254,6 +330,10 @@ func (c *vehicleController) GetSimple(ctx *gin.Context) {
 // @Failure      500  {object}  utils.Response
 // @Router       /api/vehicles/by-chassis/{chassis} [get]
 func (c *vehicleController) FindByChassisFull(ctx *gin.Context) {
+	who, ok := requireActor(ctx)
+	if !ok || denyOwnersOnly(ctx, who) {
+		return
+	}
 	chassis := ctx.Param("chassis")
 	if chassis == "" {
 		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, "chasis requerido", nil))
@@ -267,4 +347,25 @@ func (c *vehicleController) FindByChassisFull(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS, res))
+}
+
+// History devuelve quién cambió qué en el vehículo. Solo administradores.
+func (c *vehicleController) History(ctx *gin.Context) {
+	who, ok := requireActor(ctx)
+	if !ok || denyOwnersOnly(ctx, who) {
+		return
+	}
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		respondError(ctx, service.ErrVehicleNotFound)
+		return
+	}
+
+	history, err := c.service.History(ctx.Request.Context(), id)
+	if err != nil {
+		respondError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS, history))
 }

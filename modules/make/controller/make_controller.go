@@ -125,11 +125,17 @@ func (c  *makeController) ChangeStatus(ctx *gin.Context) {
 // @Tags         makes
 // @Accept       json
 // @Produce      json
+// @Param        vehicle_type_id  query  string  false  "Solo marcas con modelos de este tipo"
 // @Success      200  {object}  utils.Response
 // @Failure      500  {object}  utils.Response
 // @Router       /api/makes [get]
 func (c *makeController) FindAll(ctx *gin.Context) {
-	res, err := c.service.FindAll(ctx.Request.Context())
+	vehicleTypeID, err := utils.OptionalUUIDQuery(ctx, "vehicle_type_id")
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, err.Error(), nil))
+		return
+	}
+	res, err := c.service.FindAll(ctx.Request.Context(), vehicleTypeID)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
 		return

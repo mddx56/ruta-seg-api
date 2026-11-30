@@ -76,15 +76,24 @@ type GroupInfo struct {
 }
 
 type UserInfo struct {
-	ID    uuid.UUID `json:"id"`
-	Name  string    `json:"name"`
-	Email string    `json:"email"`
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	Email    string    `json:"email"`
+	ImageURL string    `json:"image_url,omitempty"`
 }
 
 type ModelInfo struct {
-	ID        uuid.UUID `json:"id"`
-	ModelName string    `json:"name"`
-	Make      *MakeInfo `json:"make,omitempty"`
+	ID          uuid.UUID        `json:"id"`
+	ModelName   string           `json:"name"`
+	Make        *MakeInfo        `json:"make,omitempty"`
+	VehicleType *VehicleTypeInfo `json:"vehicle_type,omitempty"`
+	Subtype     *SubtypeInfo     `json:"subtype,omitempty"`
+	EngineCC    *int             `json:"engine_cc,omitempty"`
+}
+
+type SubtypeInfo struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 type MakeInfo struct {
@@ -105,17 +114,17 @@ type VehicleFullDeviceInfo struct {
 }
 
 type VehicleFullInstallationInfo struct {
-	InstallationID uuid.UUID            `json:"installation_id"`
-	InstalledAt    time.Time            `json:"installed_at"`
-	InstallReason  *string              `json:"install_reason,omitempty"`
+	InstallationID uuid.UUID              `json:"installation_id"`
+	InstalledAt    time.Time              `json:"installed_at"`
+	InstallReason  *string                `json:"install_reason,omitempty"`
 	Device         *VehicleFullDeviceInfo `json:"device,omitempty"`
 }
 
 type VehicleFullResponse struct {
-	Vehicle VehicleResponse `json:"vehicle"`
-	VehicleType *VehicleTypeInfo `json:"vehicle_type,omitempty"`
-	ActiveInstallation *VehicleFullInstallationInfo `json:"active_installation,omitempty"`
-	AvailableForInstallation bool `json:"available_for_installation"`
+	Vehicle                  VehicleResponse              `json:"vehicle"`
+	VehicleType              *VehicleTypeInfo             `json:"vehicle_type,omitempty"`
+	ActiveInstallation       *VehicleFullInstallationInfo `json:"active_installation,omitempty"`
+	AvailableForInstallation bool                         `json:"available_for_installation"`
 }
 
 type VehicleSimpleResponse struct {

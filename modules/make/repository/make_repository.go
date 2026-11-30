@@ -14,7 +14,7 @@ type MakeRepository interface {
 	Create(ctx context.Context, make *entities.Make) error
 	Update(ctx context.Context, make *entities.Make) error
 	ChangeStatus(ctx context.Context, id uuid.UUID) error
-	FindAll(ctx context.Context) ([]entities.Make, error)
+	FindAll(ctx context.Context, vehicleTypeID *uuid.UUID) ([]entities.Make, error)
 	FindByID(ctx context.Context, id uuid.UUID) (entities.Make, error)
 }
 
@@ -46,9 +46,16 @@ func (r  *makeRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error 
 	return r.db.WithContext(ctx).Exec("UPDATE makes SET status = NOT status WHERE id = ?", id).Error
 }
 
-func (r *makeRepository) FindAll(ctx context.Context) ([]entities.Make, error) {
+// FindAll devuelve las marcas activas; con vehicleTypeID, solo las que tienen modelos de ese tipo.
+func (r *makeRepository) FindAll(ctx context.Context, vehicleTypeID *uuid.UUID) ([]entities.Make, error) {
+	query := r.db.WithContext(ctx).Where("status = ?", true).Order("make_name")
+	if vehicleTypeID != nil {
+		query = query.Where("id IN (?)",
+			r.db.WithContext(ctx).Table("models").Select("make_id").
+				Where("status = ? AND vehicle_type_id = ?", true, *vehicleTypeID))
+	}
 	var makes []entities.Make
-	err := r.db.WithContext(ctx).Where("status = ?", true).Find(&makes).Error
+	err := query.Find(&makes).Error
 	return makes, err
 }
 

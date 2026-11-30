@@ -44,7 +44,7 @@ func (r *vehicleRepository) Update(ctx context.Context, vehicle *entities.Vehicl
 	// This prevents GORM from trying to update preloaded associations
 	return r.db.WithContext(ctx).
 		Model(vehicle).
-		Select("placa", "description", "year", "km_liter", "chassis", "color", "photo_url", "user_id", "model_id", "updated_at").
+		Select("placa", "description", "year", "km_liter", "chassis", "color", "photo_url", "user_id", "model_id", "updated_by_id", "updated_at").
 		Updates(vehicle).Error
 }
 
@@ -97,6 +97,9 @@ func (r *vehicleRepository) FindByID(ctx context.Context, id uuid.UUID) (entitie
 		Preload("User").
 		Preload("Model").
 		Preload("Model.Make").
+		Preload("Model.VehicleType").
+		Preload("Model.Subtype").
+		Preload("Installations", "removed_at IS NULL AND status = ?", true).
 		Where("status = ?", true).
 		First(&vehicle, id).Error
 	return vehicle, err

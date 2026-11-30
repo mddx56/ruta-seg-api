@@ -14,7 +14,7 @@ type ModelService interface {
 	Create(ctx context.Context, req dto.ModelCreateRequest) (dto.ModelResponse, error)
 	Update(ctx context.Context, req dto.ModelUpdateRequest) (dto.ModelResponse, error)
 	ChangeStatus(ctx context.Context, id uuid.UUID) error
-	FindAll(ctx context.Context) ([]dto.ModelResponse, error)
+	FindAll(ctx context.Context, filter dto.ModelFilter) ([]dto.ModelResponse, error)
 	FindByID(ctx context.Context, id uuid.UUID) (dto.ModelResponse, error)
 	FindByNameAndMake(ctx context.Context, name string, makeID uuid.UUID) (dto.ModelResponse, error)
 }
@@ -35,6 +35,8 @@ func (s *modelService) Create(ctx context.Context, req dto.ModelCreateRequest) (
 		ModelName:     req.Name,
 		VehicleTypeID: req.VehicleTypeID,
 		MakeID:        req.MakeID,
+		SubtypeID:     req.SubtypeID,
+		EngineCC:      req.EngineCC,
 	}
 
 	if err := s.repo.Create(ctx, &model); err != nil {
@@ -65,6 +67,12 @@ func (s *modelService) Update(ctx context.Context, req dto.ModelUpdateRequest) (
 	if req.MakeID != uuid.Nil {
 		model.MakeID = req.MakeID
 	}
+	if req.SubtypeID != nil {
+		model.SubtypeID = req.SubtypeID
+	}
+	if req.EngineCC != nil {
+		model.EngineCC = req.EngineCC
+	}
 
 	if err := s.repo.Update(ctx, &model); err != nil {
 		return dto.ModelResponse{}, err
@@ -83,8 +91,8 @@ func (s  *modelService) ChangeStatus(ctx context.Context, id uuid.UUID) error {
 	return s.repo.ChangeStatus(ctx, id)
 }
 
-func (s *modelService) FindAll(ctx context.Context) ([]dto.ModelResponse, error) {
-	models, err := s.repo.FindAll(ctx)
+func (s *modelService) FindAll(ctx context.Context, filter dto.ModelFilter) ([]dto.ModelResponse, error) {
+	models, err := s.repo.FindAll(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +129,11 @@ func (s *modelService) mapToResponse(model entities.Model) dto.ModelResponse {
 		Name:      model.ModelName,
 		CreatedAt: model.CreatedAt,
 		Status:    model.Status,
+		EngineCC:  model.EngineCC,
+	}
+
+	if model.Subtype != nil {
+		response.Subtype = &dto.SubtypeInfo{ID: model.Subtype.ID, Name: model.Subtype.Name}
 	}
 
 	if model.VehicleType != nil {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/actor"
 	modeldto "github.com/Caknoooo/go-gin-clean-starter/modules/model/dto"
 	modelsvc "github.com/Caknoooo/go-gin-clean-starter/modules/model/service"
 	vehicledto "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
@@ -81,7 +82,7 @@ func (s *vehicleRouteService) RegisterMicro(ctx context.Context, req dto.Registe
 		return dto.RegisterMicroResponse{}, err
 	}
 
-	vehicle, err := s.vehicleSvc.Create(ctx, vehicledto.VehicleCreateRequest{
+	vehicle, err := s.vehicleSvc.Create(ctx, actor.System, vehicledto.VehicleCreateRequest{
 		Placa:       req.Placa,
 		Description: req.Description,
 		Year:        req.Year,

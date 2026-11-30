@@ -1,10 +1,12 @@
 package query
 
 import (
+	"strings"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -46,9 +48,10 @@ func (v *Vehicle) ToResponse() dto.VehicleResponse {
 
 	if v.User != nil {
 		resp.User = &dto.UserInfo{
-			ID:    v.User.ID,
-			Name:  v.User.Name,
-			Email: v.User.Email,
+			ID:       v.User.ID,
+			Name:     v.User.Name,
+			Email:    v.User.Email,
+			ImageURL: v.User.ImageUrl,
 		}
 	}
 
@@ -56,6 +59,13 @@ func (v *Vehicle) ToResponse() dto.VehicleResponse {
 		modelInfo := &dto.ModelInfo{
 			ID:        v.Model.ID,
 			ModelName: v.Model.ModelName,
+			EngineCC:  v.Model.EngineCC,
+		}
+		if v.Model.VehicleType != nil {
+			modelInfo.VehicleType = &dto.VehicleTypeInfo{ID: v.Model.VehicleType.ID, Name: v.Model.VehicleType.TypeName}
+		}
+		if v.Model.Subtype != nil {
+			modelInfo.Subtype = &dto.SubtypeInfo{ID: v.Model.Subtype.ID, Name: v.Model.Subtype.Name}
 		}
 		if v.Model.Make != nil {
 			modelInfo.Make = &dto.MakeInfo{
@@ -95,19 +105,54 @@ func (v *Vehicle) ToResponse() dto.VehicleResponse {
 
 type VehicleFilter struct {
 	pagination.BaseFilter
+	// OwnerID lo fija el controlador para el usuario común; nunca viene de la URL.
+	OwnerID       *uuid.UUID `form:"-" json:"-"`
+	VehicleTypeID string     `form:"vehicle_type_id" json:"-"`
+	MakeID        string     `form:"make_id" json:"-"`
+	// HasGPS: "true" = con dispositivo instalado, "false" = sin dispositivo.
+	HasGPS string `form:"has_gps" json:"-"`
 }
 
+// ApplyFilters aplica todo (también la búsqueda) para que el total y los datos coincidan:
+// la librería de paginación solo aplica su búsqueda propia a los datos, no al conteo.
 func (f *VehicleFilter) ApplyFilters(query *gorm.DB) *gorm.DB {
-	// Solo vehículos activos
-	return query.Where("status = ?", true)
+	query = query.Where("status = ?", true)
+
+	if f.OwnerID != nil {
+		query = query.Where("user_id = ?", *f.OwnerID)
+	}
+	if id, err := uuid.Parse(f.VehicleTypeID); err == nil {
+		query = query.Where("model_id IN (SELECT id FROM models WHERE vehicle_type_id = ?)", id)
+	}
+	if id, err := uuid.Parse(f.MakeID); err == nil {
+		query = query.Where("model_id IN (SELECT id FROM models WHERE make_id = ?)", id)
+	}
+	switch f.HasGPS {
+	case "true":
+		query = query.Where("EXISTS (SELECT 1 FROM device_installations di WHERE di.vehicle_id = vehicles.id AND di.removed_at IS NULL AND di.status = true)")
+	case "false":
+		query = query.Where("NOT EXISTS (SELECT 1 FROM device_installations di WHERE di.vehicle_id = vehicles.id AND di.removed_at IS NULL AND di.status = true)")
+	}
+
+	if term := strings.TrimSpace(f.Pagination.Search); term != "" {
+		like := utils.LikePattern(term)
+		query = query.Where(`(placa ILIKE ? OR chassis ILIKE ? OR description ILIKE ?
+			OR user_id IN (SELECT id FROM users WHERE name ILIKE ? OR email ILIKE ? OR username ILIKE ?)
+			OR model_id IN (SELECT m.id FROM models m JOIN makes k ON k.id = m.make_id WHERE m.model_name ILIKE ? OR k.make_name ILIKE ?))`,
+			like, like, like, like, like, like, like, like)
+	}
+	return query
 }
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 func (f *VehicleFilter) GetTableName() string {
 	return "vehicles"
 }
 
+// GetSearchFields queda vacío a propósito: la búsqueda se arma completa en ApplyFilters.
 func (f *VehicleFilter) GetSearchFields() []string {
-	return []string{"placa", "chassis", "description"}
+	return nil
 }
 
 func (f *VehicleFilter) GetDefaultSort() string {
@@ -142,6 +187,8 @@ func (f *VehicleFilter) GetAllowedIncludes() map[string]bool {
 		"User":                              true,
 		"Model":                             true,
 		"Model.Make":                        true,
+		"Model.VehicleType":                 true,
+		"Model.Subtype":                     true,
 		"Installations":                     true,
 		"Installations.Device":              true,
 		"Installations.Device.GroupDevices": true,
