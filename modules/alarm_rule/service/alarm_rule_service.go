@@ -22,8 +22,8 @@ type AlarmRuleService interface {
 	Update(ctx context.Context, id uuid.UUID, req dto.AlarmRuleRequest, who actor.Actor) (dto.AlarmRuleResponse, error)
 	Delete(ctx context.Context, id uuid.UUID, who actor.Actor) error
 	ToggleActive(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.AlarmRuleResponse, error)
-	FindAll(ctx context.Context) ([]dto.AlarmRuleResponse, error)
-	FindByID(ctx context.Context, id uuid.UUID) (dto.AlarmRuleResponse, error)
+	FindAll(ctx context.Context, who actor.Actor) ([]dto.AlarmRuleResponse, error)
+	FindByID(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.AlarmRuleResponse, error)
 	ListRuleTypes(ctx context.Context) ([]dto.RuleTypeResponse, error)
 }
 
@@ -37,7 +37,7 @@ func NewAlarmRuleService(repo repository.AlarmRuleRepository, injector *do.Injec
 }
 
 func (s *alarmRuleService) Create(ctx context.Context, req dto.AlarmRuleRequest, who actor.Actor) (dto.AlarmRuleResponse, error) {
-	rule, imeis, err := s.build(ctx, req)
+	rule, imeis, err := s.build(ctx, req, who)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
@@ -51,7 +51,7 @@ func (s *alarmRuleService) Create(ctx context.Context, req dto.AlarmRuleRequest,
 	}
 	s.afterChange(ctx, who, rule.ID, entities.AuditActionCreate, nil, snapshot(rule, imeis))
 
-	created, err := s.repo.FindByID(ctx, rule.ID)
+	created, err := s.repo.FindByID(ctx, rule.ID, nil)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
@@ -59,12 +59,12 @@ func (s *alarmRuleService) Create(ctx context.Context, req dto.AlarmRuleRequest,
 }
 
 func (s *alarmRuleService) Update(ctx context.Context, id uuid.UUID, req dto.AlarmRuleRequest, who actor.Actor) (dto.AlarmRuleResponse, error) {
-	current, err := s.find(ctx, id)
+	current, err := s.find(ctx, id, who)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
 
-	rule, imeis, err := s.build(ctx, req)
+	rule, imeis, err := s.build(ctx, req, who)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
@@ -77,7 +77,7 @@ func (s *alarmRuleService) Update(ctx context.Context, id uuid.UUID, req dto.Ala
 	}
 	s.afterChange(ctx, who, id, entities.AuditActionUpdate, snapshot(current, deviceIMEIs(current)), snapshot(rule, imeis))
 
-	updated, err := s.repo.FindByID(ctx, id)
+	updated, err := s.repo.FindByID(ctx, id, nil)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
@@ -85,7 +85,7 @@ func (s *alarmRuleService) Update(ctx context.Context, id uuid.UUID, req dto.Ala
 }
 
 func (s *alarmRuleService) Delete(ctx context.Context, id uuid.UUID, who actor.Actor) error {
-	current, err := s.find(ctx, id)
+	current, err := s.find(ctx, id, who)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func (s *alarmRuleService) Delete(ctx context.Context, id uuid.UUID, who actor.A
 }
 
 func (s *alarmRuleService) ToggleActive(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.AlarmRuleResponse, error) {
-	current, err := s.find(ctx, id)
+	current, err := s.find(ctx, id, who)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
@@ -107,15 +107,15 @@ func (s *alarmRuleService) ToggleActive(ctx context.Context, id uuid.UUID, who a
 	s.afterChange(ctx, who, id, entities.AuditActionUpdate,
 		map[string]any{"is_active": current.IsActive}, map[string]any{"is_active": !current.IsActive})
 
-	updated, err := s.find(ctx, id)
+	updated, err := s.find(ctx, id, who)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
 	return toResponse(updated), nil
 }
 
-func (s *alarmRuleService) FindAll(ctx context.Context) ([]dto.AlarmRuleResponse, error) {
-	rules, err := s.repo.FindAll(ctx)
+func (s *alarmRuleService) FindAll(ctx context.Context, who actor.Actor) ([]dto.AlarmRuleResponse, error) {
+	rules, err := s.repo.FindAll(ctx, who.OwnerScope())
 	if err != nil {
 		return nil, err
 	}
@@ -126,8 +126,8 @@ func (s *alarmRuleService) FindAll(ctx context.Context) ([]dto.AlarmRuleResponse
 	return responses, nil
 }
 
-func (s *alarmRuleService) FindByID(ctx context.Context, id uuid.UUID) (dto.AlarmRuleResponse, error) {
-	rule, err := s.find(ctx, id)
+func (s *alarmRuleService) FindByID(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.AlarmRuleResponse, error) {
+	rule, err := s.find(ctx, id, who)
 	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
@@ -151,8 +151,8 @@ func (s *alarmRuleService) ListRuleTypes(ctx context.Context) ([]dto.RuleTypeRes
 	return responses, nil
 }
 
-func (s *alarmRuleService) find(ctx context.Context, id uuid.UUID) (entities.AlarmRule, error) {
-	rule, err := s.repo.FindByID(ctx, id)
+func (s *alarmRuleService) find(ctx context.Context, id uuid.UUID, who actor.Actor) (entities.AlarmRule, error) {
+	rule, err := s.repo.FindByID(ctx, id, who.OwnerScope())
 	return rule, translateNotFound(err)
 }
 
@@ -164,7 +164,7 @@ func translateNotFound(err error) error {
 }
 
 // build valida la solicitud contra su tipo y contra lo que existe en el tenant, y arma la entidad.
-func (s *alarmRuleService) build(ctx context.Context, req dto.AlarmRuleRequest) (entities.AlarmRule, []string, error) {
+func (s *alarmRuleService) build(ctx context.Context, req dto.AlarmRuleRequest, who actor.Actor) (entities.AlarmRule, []string, error) {
 	if _, err := s.repo.FindRuleType(ctx, req.NotificationTypeCode); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return entities.AlarmRule{}, nil, invalidRule("el tipo %q no existe o no admite reglas", req.NotificationTypeCode)
@@ -177,22 +177,16 @@ func (s *alarmRuleService) build(ctx context.Context, req dto.AlarmRuleRequest) 
 	}
 
 	imeis := uniqueIMEIs(req.DeviceIMEIs)
-	if len(imeis) > 0 {
-		found, err := s.repo.CountDevices(ctx, imeis)
-		if err != nil {
-			return entities.AlarmRule{}, nil, err
-		}
-		if found != int64(len(imeis)) {
-			return entities.AlarmRule{}, nil, invalidRule("uno o más dispositivos no existen")
-		}
+	if err := s.checkDevices(ctx, imeis, who); err != nil {
+		return entities.AlarmRule{}, nil, err
 	}
 	if req.GeofenceID != nil {
-		active, err := s.repo.GeofenceActive(ctx, *req.GeofenceID)
+		usable, err := s.repo.GeofenceUsable(ctx, *req.GeofenceID, who.OwnerScope())
 		if err != nil {
 			return entities.AlarmRule{}, nil, err
 		}
-		if !active {
-			return entities.AlarmRule{}, nil, invalidRule("la geocerca no existe o está pausada")
+		if !usable {
+			return entities.AlarmRule{}, nil, invalidRule("la geocerca no existe, está pausada o no es tuya")
 		}
 	}
 
@@ -210,6 +204,36 @@ func (s *alarmRuleService) build(ctx context.Context, req dto.AlarmRuleRequest) 
 		DaysOfWeek:           normalized.daysOfWeek,
 		IsActive:             isActive,
 	}, imeis, nil
+}
+
+// checkDevices: el admin puede dejar la lista vacía (toda la flota); el usuario debe elegir y solo entre sus vehículos.
+func (s *alarmRuleService) checkDevices(ctx context.Context, imeis []string, who actor.Actor) error {
+	owner := who.OwnerScope()
+	if owner == nil {
+		if len(imeis) == 0 {
+			return nil
+		}
+		found, err := s.repo.CountDevices(ctx, imeis)
+		if err != nil {
+			return err
+		}
+		if found != int64(len(imeis)) {
+			return invalidRule("uno o más dispositivos no existen")
+		}
+		return nil
+	}
+
+	if len(imeis) == 0 {
+		return invalidRule("elige al menos uno de tus vehículos")
+	}
+	found, err := s.repo.CountOwnedDevices(ctx, imeis, *owner)
+	if err != nil {
+		return err
+	}
+	if found != int64(len(imeis)) {
+		return invalidRule("uno o más vehículos no son tuyos")
+	}
+	return nil
 }
 
 func (s *alarmRuleService) afterChange(ctx context.Context, who actor.Actor, id uuid.UUID, action entities.AuditAction, before, after map[string]any) {

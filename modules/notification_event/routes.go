@@ -26,7 +26,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	repo := repository.NewEventRepository(db)
 	jwtService := do.MustInvokeNamed[authservice.JWTService](injector, constants.JWTService)
 
-	group := server.Group("/api/notification-events", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdmin(jwtService))
+	group := server.Group("/api/notification-events", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdminOrUser(jwtService))
 	{
 		group.GET("", func(ctx *gin.Context) { list(ctx, repo) })
 		group.PATCH("/:id/resolve", func(ctx *gin.Context) { resolve(ctx, repo) })
@@ -80,7 +80,7 @@ func parseTime(raw string, endOfDay bool) *time.Time {
 
 // ListNotificationEvents godoc
 // @Summary      Historial de eventos
-// @Description  Eventos detectados en el tenant (exceso de velocidad, geocercas, horario), con filtros y paginación
+// @Description  Eventos detectados (el usuario común ve solo los de sus vehículos), con filtros y paginación
 // @Tags         notification-events
 // @Produce      json
 // @Security     BearerAuth
@@ -94,7 +94,12 @@ func parseTime(raw string, endOfDay bool) *time.Time {
 // @Success      200  {object}  utils.Response{data=dto.EventPage}
 // @Router       /api/notification-events [get]
 func list(ctx *gin.Context, repo repository.EventRepository) {
-	page, err := repo.Find(ctx.Request.Context(), parseFilter(ctx))
+	who, ok := actor.FromContext(ctx)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, utils.BuildResponseFailed("No autorizado", "Tu sesión no es válida.", nil))
+		return
+	}
+	page, err := repo.Find(ctx.Request.Context(), parseFilter(ctx), who.OwnerScope())
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed("Error Interno", err.Error(), nil))
 		return
@@ -130,7 +135,7 @@ func resolve(ctx *gin.Context, repo repository.EventRepository) {
 		return
 	}
 
-	if err := repo.Resolve(ctx.Request.Context(), id, who.UserID, strings.TrimSpace(req.Notes)); err != nil {
+	if err := repo.Resolve(ctx.Request.Context(), id, who.UserID, strings.TrimSpace(req.Notes), who.OwnerScope()); err != nil {
 		if errors.Is(err, dto.ErrEventNotFound) {
 			ctx.JSON(http.StatusNotFound, utils.BuildResponseFailed("No encontrado", err.Error(), nil))
 			return

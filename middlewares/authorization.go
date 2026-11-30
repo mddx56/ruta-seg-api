@@ -44,6 +44,34 @@ func AuthorizeAdmin(jwtService service.JWTService) gin.HandlerFunc {
 	}
 }
 
+// AuthorizeAdminOrUser permite al administrador y al usuario común; deja fuera al instalador.
+func AuthorizeAdminOrUser(jwtService service.JWTService) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		token, exists := ctx.Get("token")
+		tokenStr, isText := token.(string)
+		if !exists || !isText {
+			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, "Token inválido", nil)
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+			return
+		}
+
+		role, err := jwtService.GetRoleByToken(tokenStr)
+		if err != nil {
+			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, "Error al obtener rol del token", nil)
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+			return
+		}
+
+		if !IsAdmin(role) && role != constants.ENUM_ROLE_USER {
+			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, "Acceso denegado para este rol", nil)
+			ctx.AbortWithStatusJSON(http.StatusForbidden, response)
+			return
+		}
+
+		ctx.Next()
+	}
+}
+
 // AuthorizeInstallerOrAdmin middleware verifies that the authenticated user has installer or admin role
 func AuthorizeInstallerOrAdmin(jwtService service.JWTService) gin.HandlerFunc {
 	return func(ctx *gin.Context) {

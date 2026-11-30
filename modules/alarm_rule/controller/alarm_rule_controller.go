@@ -169,14 +169,18 @@ func (c *alarmRuleController) ToggleActive(ctx *gin.Context) {
 }
 
 // FindAllAlarmRules godoc
-// @Summary      Listar reglas del tenant
+// @Summary      Listar reglas (el usuario común ve solo las suyas)
 // @Tags         alarm-rules
 // @Produce      json
 // @Security     BearerAuth
 // @Success      200  {object}  utils.Response{data=[]dto.AlarmRuleResponse}
 // @Router       /api/alarm_rules [get]
 func (c *alarmRuleController) FindAll(ctx *gin.Context) {
-	res, err := c.service.FindAll(ctx.Request.Context())
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
+	res, err := c.service.FindAll(ctx.Request.Context(), who)
 	if err != nil {
 		respondError(ctx, err)
 		return
@@ -197,7 +201,11 @@ func (c *alarmRuleController) FindByID(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	res, err := c.service.FindByID(ctx.Request.Context(), id)
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
+	res, err := c.service.FindByID(ctx.Request.Context(), id, who)
 	if err != nil {
 		respondError(ctx, err)
 		return

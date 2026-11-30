@@ -37,6 +37,15 @@ func (a Actor) OwnsOnly() bool {
 	return a.Role == constants.ENUM_ROLE_USER
 }
 
+// OwnerScope es el dueño al que se limitan las consultas del usuario común; nil si ve todo el tenant.
+func (a Actor) OwnerScope() *uuid.UUID {
+	if !a.OwnsOnly() {
+		return nil
+	}
+	id := a.UserID
+	return &id
+}
+
 // CanAccess indica si puede operar sobre algo cuyo dueño es ownerID.
 func (a Actor) CanAccess(ownerID uuid.UUID) bool {
 	return !a.OwnsOnly() || a.UserID == ownerID

@@ -13,12 +13,13 @@ type AlarmRuleRepository interface {
 	Update(ctx context.Context, rule *entities.AlarmRule, imeis []string) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	SetActive(ctx context.Context, id uuid.UUID, active bool) error
-	FindAll(ctx context.Context) ([]entities.AlarmRule, error)
-	FindByID(ctx context.Context, id uuid.UUID) (entities.AlarmRule, error)
+	FindAll(ctx context.Context, owner *uuid.UUID) ([]entities.AlarmRule, error)
+	FindByID(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (entities.AlarmRule, error)
 	FindRuleType(ctx context.Context, code string) (entities.NotificationType, error)
 	ListRuleTypes(ctx context.Context) ([]entities.NotificationType, error)
 	CountDevices(ctx context.Context, imeis []string) (int64, error)
-	GeofenceActive(ctx context.Context, id uuid.UUID) (bool, error)
+	CountOwnedDevices(ctx context.Context, imeis []string, owner uuid.UUID) (int64, error)
+	GeofenceUsable(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (bool, error)
 }
 
 type alarmRuleRepository struct {
@@ -83,15 +84,23 @@ func (r *alarmRuleRepository) SetActive(ctx context.Context, id uuid.UUID, activ
 	return nil
 }
 
-func (r *alarmRuleRepository) FindAll(ctx context.Context) ([]entities.AlarmRule, error) {
+// ownedBy limita la consulta a las reglas que creó el usuario; con owner nil (admin) no filtra.
+func ownedBy(query *gorm.DB, owner *uuid.UUID) *gorm.DB {
+	if owner == nil {
+		return query
+	}
+	return query.Where("created_by_id = ?", *owner)
+}
+
+func (r *alarmRuleRepository) FindAll(ctx context.Context, owner *uuid.UUID) ([]entities.AlarmRule, error) {
 	var rules []entities.AlarmRule
-	err := r.db.WithContext(ctx).Preload("Devices").Preload("Geofence").Order("name ASC").Find(&rules).Error
+	err := ownedBy(r.db.WithContext(ctx), owner).Preload("Devices").Preload("Geofence").Order("name ASC").Find(&rules).Error
 	return rules, err
 }
 
-func (r *alarmRuleRepository) FindByID(ctx context.Context, id uuid.UUID) (entities.AlarmRule, error) {
+func (r *alarmRuleRepository) FindByID(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (entities.AlarmRule, error) {
 	var rule entities.AlarmRule
-	err := r.db.WithContext(ctx).Preload("Devices").Preload("Geofence").First(&rule, "id = ?", id).Error
+	err := ownedBy(r.db.WithContext(ctx), owner).Preload("Devices").Preload("Geofence").First(&rule, "id = ?", id).Error
 	return rule, err
 }
 
@@ -113,8 +122,23 @@ func (r *alarmRuleRepository) CountDevices(ctx context.Context, imeis []string) 
 	return count, err
 }
 
-func (r *alarmRuleRepository) GeofenceActive(ctx context.Context, id uuid.UUID) (bool, error) {
+// CountOwnedDevices cuenta los IMEI con instalación activa en un vehículo del usuario.
+func (r *alarmRuleRepository) CountOwnedDevices(ctx context.Context, imeis []string, owner uuid.UUID) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&entities.Geofence{}).Where("id = ? AND status = true", id).Count(&count).Error
+	err := r.db.WithContext(ctx).Model(&entities.DeviceInstallation{}).
+		Joins("JOIN vehicles ON vehicles.id = device_installations.vehicle_id").
+		Where("device_installations.removed_at IS NULL AND vehicles.user_id = ? AND device_installations.imei IN ?", owner, imeis).
+		Distinct("device_installations.imei").
+		Count(&count).Error
+	return count, err
+}
+
+func (r *alarmRuleRepository) GeofenceUsable(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (bool, error) {
+	query := r.db.WithContext(ctx).Model(&entities.Geofence{}).Where("id = ? AND status = true", id)
+	if owner != nil {
+		query = query.Where("created_by_id = ?", *owner)
+	}
+	var count int64
+	err := query.Count(&count).Error
 	return count > 0, err
 }

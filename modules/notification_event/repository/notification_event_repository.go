@@ -14,8 +14,8 @@ import (
 )
 
 type EventRepository interface {
-	Find(ctx context.Context, filter dto.EventFilter) (dto.EventPage, error)
-	Resolve(ctx context.Context, id, resolvedBy uuid.UUID, notes string) error
+	Find(ctx context.Context, filter dto.EventFilter, owner *uuid.UUID) (dto.EventPage, error)
+	Resolve(ctx context.Context, id, resolvedBy uuid.UUID, notes string, owner *uuid.UUID) error
 }
 
 type eventRepository struct {
@@ -25,6 +25,9 @@ type eventRepository struct {
 func NewEventRepository(db *gorm.DB) EventRepository {
 	return &eventRepository{db: db}
 }
+
+// ownedVehicleCondition limita los eventos a los vehículos del usuario.
+const ownedVehicleCondition = "e.vehicle_id IN (SELECT id FROM vehicles WHERE user_id = ?)"
 
 type eventRow struct {
 	ID         uuid.UUID
@@ -78,7 +81,7 @@ func (row eventRow) toItem() dto.EventItem {
 	return item
 }
 
-func (r *eventRepository) Find(ctx context.Context, filter dto.EventFilter) (dto.EventPage, error) {
+func (r *eventRepository) Find(ctx context.Context, filter dto.EventFilter, owner *uuid.UUID) (dto.EventPage, error) {
 	tenantFilter, tenantArgs, err := tenant.SQLFilter(ctx, "e.tenant_id")
 	if err != nil {
 		return dto.EventPage{}, err
@@ -86,6 +89,10 @@ func (r *eventRepository) Find(ctx context.Context, filter dto.EventFilter) (dto
 
 	conditions := []string{"1 = 1"}
 	args := append([]any{}, tenantArgs...)
+	if owner != nil {
+		conditions = append(conditions, ownedVehicleCondition)
+		args = append(args, *owner)
+	}
 	if filter.IMEI != "" {
 		conditions = append(conditions, "e.imei = ?")
 		args = append(args, filter.IMEI)
@@ -135,11 +142,13 @@ func (r *eventRepository) Find(ctx context.Context, filter dto.EventFilter) (dto
 	return page, nil
 }
 
-func (r *eventRepository) Resolve(ctx context.Context, id, resolvedBy uuid.UUID, notes string) error {
+func (r *eventRepository) Resolve(ctx context.Context, id, resolvedBy uuid.UUID, notes string, owner *uuid.UUID) error {
 	now := time.Now()
-	result := r.db.WithContext(ctx).Model(&entities.NotificationEvent{}).
-		Where("id = ?", id).
-		Updates(map[string]any{"is_resolved": true, "resolved_at": now, "resolved_by": resolvedBy, "notes": notes})
+	query := r.db.WithContext(ctx).Model(&entities.NotificationEvent{}).Where("id = ?", id)
+	if owner != nil {
+		query = query.Where("vehicle_id IN (SELECT id FROM vehicles WHERE user_id = ?)", *owner)
+	}
+	result := query.Updates(map[string]any{"is_resolved": true, "resolved_at": now, "resolved_by": resolvedBy, "notes": notes})
 	if result.Error != nil {
 		return result.Error
 	}

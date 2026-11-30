@@ -43,8 +43,8 @@ type GeofenceRepository interface {
 	Update(ctx context.Context, id uuid.UUID, write GeofenceWrite, geometryChanged bool) error
 	ChangeStatus(ctx context.Context, id uuid.UUID) error
 	SoftDelete(ctx context.Context, id uuid.UUID) error
-	FindAll(ctx context.Context, includeInactive bool) ([]GeofenceRecord, error)
-	FindByID(ctx context.Context, id uuid.UUID) (GeofenceRecord, error)
+	FindAll(ctx context.Context, includeInactive bool, owner *uuid.UUID) ([]GeofenceRecord, error)
+	FindByID(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (GeofenceRecord, error)
 	NameExists(ctx context.Context, name string, excludeID uuid.UUID) (bool, error)
 	Usage(ctx context.Context, id uuid.UUID) (dto.GeofenceUsage, error)
 }
@@ -278,16 +278,26 @@ func (r *geofenceRepository) selectRecords(ctx context.Context, where string, ar
 	return records, nil
 }
 
-func (r *geofenceRepository) FindAll(ctx context.Context, includeInactive bool) ([]GeofenceRecord, error) {
+func (r *geofenceRepository) FindAll(ctx context.Context, includeInactive bool, owner *uuid.UUID) ([]GeofenceRecord, error) {
 	where := ""
 	if !includeInactive {
 		where = "AND g.status = true"
 	}
-	return r.selectRecords(ctx, where, nil)
+	where, args := scopeToOwner(where, nil, owner)
+	return r.selectRecords(ctx, where, args)
 }
 
-func (r *geofenceRepository) FindByID(ctx context.Context, id uuid.UUID) (GeofenceRecord, error) {
-	records, err := r.selectRecords(ctx, "AND g.id = ?", []any{id})
+// scopeToOwner limita la consulta a lo que creó el usuario; con owner nil (admin) no filtra.
+func scopeToOwner(where string, args []any, owner *uuid.UUID) (string, []any) {
+	if owner == nil {
+		return where, args
+	}
+	return where + " AND g.created_by_id = ?", append(args, *owner)
+}
+
+func (r *geofenceRepository) FindByID(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (GeofenceRecord, error) {
+	where, args := scopeToOwner("AND g.id = ?", []any{id}, owner)
+	records, err := r.selectRecords(ctx, where, args)
 	if err != nil {
 		return GeofenceRecord{}, err
 	}

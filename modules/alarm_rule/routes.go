@@ -30,7 +30,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	alarmRuleController := do.MustInvoke[controller.AlarmRuleController](injector)
 	jwtService := do.MustInvokeNamed[auth_service.JWTService](injector, constants.JWTService)
 
-	alarmRuleRoutes := server.Group("/api/alarm_rules", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdmin(jwtService))
+	alarmRuleRoutes := server.Group("/api/alarm_rules", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdminOrUser(jwtService))
 	{
 		alarmRuleRoutes.GET("", alarmRuleController.FindAll)
 		alarmRuleRoutes.GET("/types", alarmRuleController.ListRuleTypes)

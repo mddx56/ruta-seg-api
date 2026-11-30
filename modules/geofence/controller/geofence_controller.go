@@ -156,7 +156,7 @@ func (c *geofenceController) ChangeStatus(ctx *gin.Context) {
 
 // DeleteGeofence godoc
 // @Summary      Eliminar una geocerca
-// @Description  Borrado lógico; se rechaza con 409 si una ruta o una regla la usa
+// @Description  Borrado lógico por su dueño o un admin; se rechaza con 409 si una ruta o una regla la usa
 // @Tags         geofences
 // @Produce      json
 // @Param        id   path      string  true  "Geofence ID"
@@ -182,15 +182,19 @@ func (c *geofenceController) Delete(ctx *gin.Context) {
 
 // FindAllGeofences godoc
 // @Summary      Listar geocercas
-// @Description  Lista las geocercas activas del tenant; con include_inactive=true incluye las pausadas
+// @Description  Lista las geocercas activas (el usuario común ve solo las suyas); con include_inactive=true incluye las pausadas
 // @Tags         geofences
 // @Produce      json
 // @Param        include_inactive  query  bool  false  "Incluir pausadas"
 // @Success      200  {object}  utils.Response
 // @Router       /api/geofences [get]
 func (c *geofenceController) FindAll(ctx *gin.Context) {
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
 	includeInactive := strings.EqualFold(ctx.Query("include_inactive"), "true")
-	res, err := c.service.FindAll(ctx.Request.Context(), includeInactive)
+	res, err := c.service.FindAll(ctx.Request.Context(), includeInactive, who)
 	if err != nil {
 		respondError(ctx, err)
 		return
@@ -212,7 +216,11 @@ func (c *geofenceController) FindByID(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	res, err := c.service.FindByID(ctx.Request.Context(), id)
+	who, ok := requireActor(ctx)
+	if !ok {
+		return
+	}
+	res, err := c.service.FindByID(ctx.Request.Context(), id, who)
 	if err != nil {
 		respondError(ctx, err)
 		return

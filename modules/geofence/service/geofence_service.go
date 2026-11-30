@@ -25,8 +25,8 @@ type GeofenceService interface {
 	Update(ctx context.Context, req dto.GeofenceUpdateRequest, who actor.Actor) (dto.GeofenceResponse, error)
 	ChangeStatus(ctx context.Context, id uuid.UUID, who actor.Actor) error
 	Delete(ctx context.Context, id uuid.UUID, who actor.Actor) error
-	FindAll(ctx context.Context, includeInactive bool) ([]dto.GeofenceResponse, error)
-	FindByID(ctx context.Context, id uuid.UUID) (dto.GeofenceResponse, error)
+	FindAll(ctx context.Context, includeInactive bool, who actor.Actor) ([]dto.GeofenceResponse, error)
+	FindByID(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.GeofenceResponse, error)
 }
 
 type geofenceService struct {
@@ -67,7 +67,7 @@ func (s *geofenceService) Create(ctx context.Context, req dto.GeofenceCreateRequ
 		return dto.GeofenceResponse{}, err
 	}
 
-	created, err := s.repo.FindByID(ctx, id)
+	created, err := s.repo.FindByID(ctx, id, nil)
 	if err != nil {
 		return dto.GeofenceResponse{}, err
 	}
@@ -76,7 +76,7 @@ func (s *geofenceService) Create(ctx context.Context, req dto.GeofenceCreateRequ
 }
 
 func (s *geofenceService) Update(ctx context.Context, req dto.GeofenceUpdateRequest, who actor.Actor) (dto.GeofenceResponse, error) {
-	current, err := s.repo.FindByID(ctx, req.ID)
+	current, err := s.repo.FindByID(ctx, req.ID, who.OwnerScope())
 	if err != nil {
 		return dto.GeofenceResponse{}, err
 	}
@@ -126,7 +126,7 @@ func (s *geofenceService) Update(ctx context.Context, req dto.GeofenceUpdateRequ
 		return dto.GeofenceResponse{}, err
 	}
 
-	updated, err := s.repo.FindByID(ctx, req.ID)
+	updated, err := s.repo.FindByID(ctx, req.ID, nil)
 	if err != nil {
 		return dto.GeofenceResponse{}, err
 	}
@@ -135,7 +135,7 @@ func (s *geofenceService) Update(ctx context.Context, req dto.GeofenceUpdateRequ
 }
 
 func (s *geofenceService) ChangeStatus(ctx context.Context, id uuid.UUID, who actor.Actor) error {
-	current, err := s.repo.FindByID(ctx, id)
+	current, err := s.repo.FindByID(ctx, id, who.OwnerScope())
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func (s *geofenceService) ChangeStatus(ctx context.Context, id uuid.UUID, who ac
 }
 
 func (s *geofenceService) Delete(ctx context.Context, id uuid.UUID, who actor.Actor) error {
-	current, err := s.repo.FindByID(ctx, id)
+	current, err := s.repo.FindByID(ctx, id, who.OwnerScope())
 	if err != nil {
 		return err
 	}
@@ -166,8 +166,8 @@ func (s *geofenceService) Delete(ctx context.Context, id uuid.UUID, who actor.Ac
 	return nil
 }
 
-func (s *geofenceService) FindAll(ctx context.Context, includeInactive bool) ([]dto.GeofenceResponse, error) {
-	records, err := s.repo.FindAll(ctx, includeInactive)
+func (s *geofenceService) FindAll(ctx context.Context, includeInactive bool, who actor.Actor) ([]dto.GeofenceResponse, error) {
+	records, err := s.repo.FindAll(ctx, includeInactive, who.OwnerScope())
 	if err != nil {
 		return nil, err
 	}
@@ -178,8 +178,8 @@ func (s *geofenceService) FindAll(ctx context.Context, includeInactive bool) ([]
 	return responses, nil
 }
 
-func (s *geofenceService) FindByID(ctx context.Context, id uuid.UUID) (dto.GeofenceResponse, error) {
-	record, err := s.repo.FindByID(ctx, id)
+func (s *geofenceService) FindByID(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.GeofenceResponse, error) {
+	record, err := s.repo.FindByID(ctx, id, who.OwnerScope())
 	if err != nil {
 		return dto.GeofenceResponse{}, err
 	}
