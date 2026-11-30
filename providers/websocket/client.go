@@ -45,6 +45,10 @@ type Client struct {
 	// AllowedVehicleIDs filtra qué DEVICE_UPDATED le llegan a un admin; nil significa sin filtro (recibe todos, como hoy).
 	AllowedVehicleIDs map[string]bool
 
+	// CloseCode y CloseReason, si CloseCode no es 0, se envían como cierre cuando el hub cierra Send.
+	CloseCode   int
+	CloseReason string
+
 	// Buffered channel of outbound messages.
 	Send chan []byte
 }
@@ -94,7 +98,11 @@ func (c *Client) WritePump() {
 			_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
 				// The hub closed the channel.
-				_ = c.Conn.WriteMessage(websocket.CloseMessage, []byte{})
+				closePayload := []byte{}
+				if c.CloseCode != 0 {
+					closePayload = websocket.FormatCloseMessage(c.CloseCode, c.CloseReason)
+				}
+				_ = c.Conn.WriteMessage(websocket.CloseMessage, closePayload)
 				return
 			}
 

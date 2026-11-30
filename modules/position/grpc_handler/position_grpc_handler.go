@@ -76,6 +76,7 @@ func (h *PositionGRPCHandler) SavePosition(ctx context.Context, req *pb.SavePosi
 
 	result, err := h.positionService.Create(ctx, createReq)
 	if err != nil {
+		log.Printf("[position-grpc] no se pudo guardar la posición de %s: %v", req.Imei, err)
 		return &pb.SavePositionResponse{
 			Success: false,
 			Message: err.Error(),

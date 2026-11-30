@@ -3,10 +3,10 @@ package controller
 import (
 	"net/http"
 
-	deviceDto "github.com/Caknoooo/go-gin-clean-starter/modules/device/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/query"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/actor"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
@@ -23,6 +23,7 @@ type DeviceInstallationController interface {
 	GetAllInstallations(ctx *gin.Context)
 	GetInstallationsByIMEI(ctx *gin.Context)
 	GetInstallationsByVehicleID(ctx *gin.Context)
+	GetHistory(ctx *gin.Context)
 	UninstallInstallation(ctx *gin.Context)
 }
 
@@ -40,6 +41,23 @@ func NewDeviceInstallationController(injector *do.Injector) (DeviceInstallationC
 	}, nil
 }
 
+
+func respondFailure(ctx *gin.Context, status int, message string, err error) {
+	ctx.JSON(status, utils.BuildResponseFailed(message, utils.FriendlyError(err, service.KnownErrors), nil))
+}
+
+func respondBindingFailure(ctx *gin.Context, err error) {
+	ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("Revisa los datos enviados", utils.HumanizeBindingError(err), nil))
+}
+
+func requireActor(ctx *gin.Context) (actor.Actor, bool) {
+	who, ok := actor.FromContext(ctx)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, utils.BuildResponseFailed("No autorizado", "Tu sesión no es válida. Vuelve a iniciar sesión.", nil))
+	}
+	return who, ok
+}
+
 // CreateInstallation godoc
 // @Summary      Create a new device installation
 // @Description  Create a new device-vehicle installation
@@ -53,28 +71,20 @@ func NewDeviceInstallationController(injector *do.Injector) (DeviceInstallationC
 func (c *deviceInstallationController) CreateInstallation(ctx *gin.Context) {
 	var req dto.DeviceInstallationCreateRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		res := utils.BuildResponseFailed("Failed to bind request", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondBindingFailure(ctx, err)
+		return
+	}
+	who, ok := requireActor(ctx)
+	if !ok {
 		return
 	}
 
-	userIDStr := ctx.MustGet("user_id").(string)
-	userID, err := uuid.Parse(userIDStr)
+	result, err := c.service.Create(ctx.Request.Context(), who, req)
 	if err != nil {
-		res := utils.BuildResponseFailed("Invalid user ID in token", err.Error(), nil)
-		ctx.JSON(http.StatusUnauthorized, res)
+		respondFailure(ctx, http.StatusBadRequest, "No pudimos registrar la instalación", err)
 		return
 	}
-
-	result, err := c.service.Create(ctx.Request.Context(), req, userID)
-	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al crear instalacion", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
-		return
-	}
-
-	res := utils.BuildResponseSuccess("Instalacion creada exitosamente", result)
-	ctx.JSON(http.StatusCreated, res)
+	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("Instalación registrada", result))
 }
 
 // QuickCreateInstallation godoc
@@ -90,28 +100,20 @@ func (c *deviceInstallationController) CreateInstallation(ctx *gin.Context) {
 func (c *deviceInstallationController) QuickCreateInstallation(ctx *gin.Context) {
 	var req dto.DeviceInstallationQuickCreateRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		res := utils.BuildResponseFailed("Failed to bind request", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondBindingFailure(ctx, err)
+		return
+	}
+	who, ok := requireActor(ctx)
+	if !ok {
 		return
 	}
 
-	userIDStr := ctx.MustGet("user_id").(string)
-	userID, err := uuid.Parse(userIDStr)
+	result, err := c.service.QuickCreate(ctx.Request.Context(), who, req)
 	if err != nil {
-		res := utils.BuildResponseFailed("Invalid user ID in token", err.Error(), nil)
-		ctx.JSON(http.StatusUnauthorized, res)
+		respondFailure(ctx, http.StatusBadRequest, "No pudimos registrar la instalación", err)
 		return
 	}
-
-	result, err := c.service.QuickCreate(ctx.Request.Context(), req, userID)
-	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al crear instalacion rapida", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
-		return
-	}
-
-	res := utils.BuildResponseSuccess("Instalacion rapida creada exitosamente", result)
-	ctx.JSON(http.StatusCreated, res)
+	ctx.JSON(http.StatusCreated, utils.BuildResponseSuccess("Instalación registrada", result))
 }
 
 // GetMyInstallations godoc
@@ -135,8 +137,7 @@ func (c *deviceInstallationController) GetMyInstallations(ctx *gin.Context) {
 
 	result, err := c.service.GetMine(ctx.Request.Context(), userID)
 	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al obtener mis instalaciones", err.Error(), nil)
-		ctx.JSON(http.StatusInternalServerError, res)
+		respondFailure(ctx, http.StatusInternalServerError, "No pudimos obtener tus instalaciones", err)
 		return
 	}
 
@@ -160,41 +161,24 @@ func (c *deviceInstallationController) GetMyInstallations(ctx *gin.Context) {
 // @Failure      400  {object}  utils.Response
 // @Router       /api/device-installations [get]
 func (c *deviceInstallationController) GetAllInstallations(ctx *gin.Context) {
-	var filter = &query.DeviceInstallationFilter{}
+	filter := &query.DeviceInstallationFilter{}
 	filter.BindPagination(ctx)
 
 	if err := ctx.ShouldBindQuery(filter); err != nil {
-		res := utils.BuildResponseFailed("Fallo al bindear parametros de paginacion", err.Error(), nil)
-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
+		respondBindingFailure(ctx, err)
 		return
 	}
-
-	// Forzing includes for output mapping
-	filter.Includes = append(filter.Includes, "Vehicle", "UserCreation")
+	filter.Includes = append(filter.Includes, query.RequiredIncludes...)
 
 	installations, total, err := pagination.PaginatedQueryWithIncludable[query.DeviceInstallation](c.db.WithContext(ctx.Request.Context()), filter)
 	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al obtener instalaciones", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondFailure(ctx, http.StatusBadRequest, "No pudimos obtener las instalaciones", err)
 		return
 	}
-
-	for i := range installations {
-		if installations[i].Vehicle != nil {
-			installations[i].Chassis = installations[i].Vehicle.Chassis
-		}
-
-		if installations[i].UserCreation != nil {
-			installations[i].CreatedBy = &query.CreatedBy{
-				ID:   installations[i].UserCreation.ID,
-				Name: installations[i].UserCreation.Name,
-			}
-		}
-	}
+	query.Enrich(installations)
 
 	paginationResponse := pagination.CalculatePagination(filter.Pagination, total)
-	res := pagination.NewPaginatedResponse(http.StatusOK, "Instalaciones obtenidas exitosamente", installations, paginationResponse)
-	ctx.JSON(http.StatusOK, res)
+	ctx.JSON(http.StatusOK, pagination.NewPaginatedResponse(http.StatusOK, "Instalaciones obtenidas", installations, paginationResponse))
 }
 
 // GetInstallationsByIMEI godoc
@@ -210,15 +194,13 @@ func (c *deviceInstallationController) GetAllInstallations(ctx *gin.Context) {
 func (c *deviceInstallationController) GetInstallationsByIMEI(ctx *gin.Context) {
 	imei := ctx.Query("imei")
 	if imei == "" {
-		res := utils.BuildResponseFailed(deviceDto.MESSAGE_FAILED_INVALID_DEVICE_ID, deviceDto.MESSAGE_FAILED_IMEI_REQUIRED, nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondFailure(ctx, http.StatusBadRequest, "Falta el dispositivo", service.ErrHistoryFilterRequired)
 		return
 	}
 
 	result, err := c.service.GetByIMEI(ctx.Request.Context(), imei)
 	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al obtener instalaciones", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondFailure(ctx, http.StatusBadRequest, "No pudimos obtener las instalaciones", err)
 		return
 	}
 
@@ -239,20 +221,46 @@ func (c *deviceInstallationController) GetInstallationsByIMEI(ctx *gin.Context) 
 func (c *deviceInstallationController) GetInstallationsByVehicleID(ctx *gin.Context) {
 	vehicleID, err := uuid.Parse(ctx.Query("vehicle_id"))
 	if err != nil {
-		res := utils.BuildResponseFailed("ID de vehiculo invalido", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondFailure(ctx, http.StatusBadRequest, "Vehículo inválido", service.ErrVehicleNotFound)
 		return
 	}
 
 	result, err := c.service.GetByVehicleID(ctx.Request.Context(), vehicleID)
 	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al obtener instalaciones", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondFailure(ctx, http.StatusBadRequest, "No pudimos obtener las instalaciones", err)
 		return
 	}
 
 	res := utils.BuildResponseSuccess("Instalaciones obtenidas exitosamente", result)
 	ctx.JSON(http.StatusOK, res)
+}
+
+// GetHistory godoc
+// @Summary      Historial de instalaciones
+// @Description  Instalaciones de un dispositivo (imei) o de un vehículo (vehicle_id), con quién instaló y quién retiró
+// @Tags         device-installations
+// @Produce      json
+// @Param        imei        query  string  false  "IMEI"
+// @Param        vehicle_id  query  string  false  "ID del vehículo"
+// @Success      200  {object}  utils.Response
+// @Router       /api/device-installations/history [get]
+func (c *deviceInstallationController) GetHistory(ctx *gin.Context) {
+	var vehicleID *uuid.UUID
+	if raw := ctx.Query("vehicle_id"); raw != "" {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			respondFailure(ctx, http.StatusBadRequest, "Vehículo inválido", service.ErrVehicleNotFound)
+			return
+		}
+		vehicleID = &parsed
+	}
+
+	result, err := c.service.History(ctx.Request.Context(), ctx.Query("imei"), vehicleID)
+	if err != nil {
+		respondFailure(ctx, http.StatusBadRequest, "No pudimos obtener el historial", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("Historial obtenido", result))
 }
 
 // UninstallInstallation godoc
@@ -269,25 +277,24 @@ func (c *deviceInstallationController) GetInstallationsByVehicleID(ctx *gin.Cont
 func (c *deviceInstallationController) UninstallInstallation(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		res := utils.BuildResponseFailed("ID de instalacion invalido", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondFailure(ctx, http.StatusBadRequest, "Instalación inválida", service.ErrInstallationNotFound)
 		return
 	}
 
 	var req dto.DeviceInstallationUninstallRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		res := utils.BuildResponseFailed("Fallo al bindear request", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondBindingFailure(ctx, err)
+		return
+	}
+	who, ok := requireActor(ctx)
+	if !ok {
 		return
 	}
 
-	result, err := c.service.Uninstall(ctx.Request.Context(), id, req)
+	result, err := c.service.Uninstall(ctx.Request.Context(), who, id, req)
 	if err != nil {
-		res := utils.BuildResponseFailed("Fallo al desinstalar dispositivo", err.Error(), nil)
-		ctx.JSON(http.StatusBadRequest, res)
+		respondFailure(ctx, http.StatusBadRequest, "No pudimos desinstalar el dispositivo", err)
 		return
 	}
-
-	res := utils.BuildResponseSuccess("Dispositivo desinstalado exitosamente", result)
-	ctx.JSON(http.StatusOK, res)
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("Dispositivo desinstalado", result))
 }

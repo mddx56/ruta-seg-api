@@ -5,11 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"time"
-
-	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 )
-
-const offlineLockTTL = 5 * time.Second
 
 type DevicePositionEvent struct {
 	Event string             `json:"event"`
@@ -29,12 +25,14 @@ type DevicePositionData struct {
 	Ignition   *bool     `json:"ignition,omitempty"`
 	Satellites *int      `json:"satellites,omitempty"`
 	Category   string    `json:"category"`
+	Online     bool      `json:"online"`
 }
 
 const broadcastThrottleWindow = 3 * time.Second
 
 func (s *websocketService) BroadcastPosition(tenantID string, userIDs []string, data DevicePositionData) {
 	data.Category = resolveCategory(data.Speed, data.Ignition)
+	data.Online = true
 
 	event := DevicePositionEvent{
 		Event: "DEVICE_UPDATED",
@@ -98,61 +96,4 @@ func resolveCategory(speed int, ignition *bool) string {
 		return "idling"
 	}
 	return "parked"
-}
-
-func StartOfflineWatcher(ctx context.Context, redisSvc redisProvider.RedisService, liveness redisProvider.DeviceLivenessCache, ownerCache redisProvider.DeviceOwnerCache, hub *Hub) {
-	if err := redisSvc.Client().ConfigSet(ctx, "notify-keyspace-events", "Ex").Err(); err != nil {
-		log.Printf("[offline-watcher] no se pudo habilitar notify-keyspace-events: %v (si Redis lo tiene deshabilitado, el detector de offline no funcionará)", err)
-	}
-
-	pubsub := redisSvc.Client().PSubscribe(ctx, "__keyevent@0__:expired")
-
-	go func() {
-		defer pubsub.Close()
-		for msg := range pubsub.Channel() {
-			imei, ok := redisProvider.LivenessIMEIFromKey(msg.Payload)
-			if !ok {
-				continue
-			}
-			handleDeviceExpired(ctx, redisSvc, liveness, ownerCache, hub, imei)
-		}
-	}()
-}
-
-func handleDeviceExpired(ctx context.Context, redisSvc redisProvider.RedisService, liveness redisProvider.DeviceLivenessCache, ownerCache redisProvider.DeviceOwnerCache, hub *Hub, imei string) {
-	claimed, err := redisSvc.Client().SetNX(ctx, "device:offline-lock:"+imei, "1", offlineLockTTL).Result()
-	if err != nil || !claimed {
-		return
-	}
-
-	lastPayload, ok := liveness.GetLastEventPayload(ctx, imei)
-	if !ok {
-		return
-	}
-
-	var event DevicePositionEvent
-	if err := json.Unmarshal(lastPayload, &event); err != nil {
-		log.Println("ws: snapshot de posición inválido para", imei, ":", err)
-		return
-	}
-	event.Data.Category = "offline"
-
-	payload, err := json.Marshal(event)
-	if err != nil {
-		log.Println("ws: error marshaling evento offline:", err)
-		return
-	}
-
-	owner, _ := ownerCache.Get(ctx, imei)
-	var userIDs []string
-	if owner.UserID != "" {
-		userIDs = []string{owner.UserID}
-	}
-
-	hub.Broadcast <- &Message{
-		TargetUsers: userIDs,
-		Payload:     payload,
-		VehicleID:   event.Data.VehicleID,
-		TenantID:    owner.TenantID,
-	}
 }

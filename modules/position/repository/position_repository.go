@@ -105,6 +105,7 @@ func (r *positionRepository) updatePositionCache(ctx context.Context, p *entitie
 			server_time = EXCLUDED.server_time,
 			attributes  = EXCLUDED.attributes,
 			updated_at  = NOW()
+		WHERE EXCLUDED.server_time >= device_last_positions.server_time
 	`
 	if err := r.db.WithContext(ctx).Exec(sql,
 		p.Imei, p.Latitude, p.Longitude, p.Speed, p.Course,

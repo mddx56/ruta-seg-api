@@ -177,6 +177,11 @@ type (
 		Category   string    `json:"category"`
 		Battery    float64   `json:"battery"`
 		Ignition   *bool     `json:"ignition,omitempty"`
+		ServerTime time.Time `json:"server_time"`
+		LastSeen   time.Time `json:"last_seen"`
+		Online     bool      `json:"online"`
+		Movement   string    `json:"movement"`
+		GPS        string    `json:"gps"`
 	}
 
 	CategorizedDevicesResponse = []CategorizedDevice

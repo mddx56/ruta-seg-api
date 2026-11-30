@@ -24,7 +24,12 @@ type DeviceInstallationRepository interface {
 	FindDeviceByIMEI(ctx context.Context, imei string) (*entities.Device, error)
 	FindVehicleByChassis(ctx context.Context, chassis string) (*entities.Vehicle, error)
 	FindUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
+	FindVehicleByID(ctx context.Context, id uuid.UUID) (*entities.Vehicle, error)
+	FindUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]entities.User, error)
+	FindHistory(ctx context.Context, imei string, vehicleID *uuid.UUID) ([]entities.DeviceInstallation, error)
 }
+
+const maxHistoryRows = 200
 
 type deviceInstallationRepository struct {
 	db *gorm.DB
@@ -165,4 +170,42 @@ func (r *deviceInstallationRepository) FindUserByID(ctx context.Context, id uuid
 		return nil, err
 	}
 	return &user, nil
+}
+
+func (r *deviceInstallationRepository) FindVehicleByID(ctx context.Context, id uuid.UUID) (*entities.Vehicle, error) {
+	var vehicle entities.Vehicle
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&vehicle).Error; err != nil {
+		return nil, err
+	}
+	return &vehicle, nil
+}
+
+func (r *deviceInstallationRepository) FindUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]entities.User, error) {
+	var users []entities.User
+	if len(ids) == 0 {
+		return users, nil
+	}
+	err := r.db.WithContext(ctx).Select("id", "name", "role").Where("id IN ?", ids).Find(&users).Error
+	return users, err
+}
+
+// FindHistory trae todas las instalaciones de un dispositivo o de un vehículo, la más reciente primero.
+func (r *deviceInstallationRepository) FindHistory(ctx context.Context, imei string, vehicleID *uuid.UUID) ([]entities.DeviceInstallation, error) {
+	query := r.db.WithContext(ctx).Model(&entities.DeviceInstallation{})
+	if vehicleID != nil {
+		query = query.Where("vehicle_id = ?", *vehicleID)
+	} else {
+		query = query.Where("imei = ?", imei)
+	}
+
+	var installations []entities.DeviceInstallation
+	err := query.
+		Preload("Vehicle").
+		Preload("Vehicle.Model").
+		Preload("Vehicle.Model.Make").
+		Preload("UserCreation").
+		Order("installed_at DESC").
+		Limit(maxHistoryRows).
+		Find(&installations).Error
+	return installations, err
 }

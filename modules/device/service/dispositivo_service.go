@@ -11,6 +11,8 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device/repository"
 	vehicleDto "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/providers/devicestate"
+	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/google/uuid"
 	"github.com/samber/do"
 )
@@ -32,13 +34,23 @@ type DeviceService interface {
 type deviceService struct {
 	repo        repository.DeviceRepository
 	peerChecker PeerChecker
+	presence    redisProvider.DevicePresence
+	stateConfig devicestate.Config
 }
 
 func NewDeviceService(injector *do.Injector) (DeviceService, error) {
 	repo := do.MustInvoke[repository.DeviceRepository](injector)
+
+	var presence redisProvider.DevicePresence
+	if redisService, err := do.InvokeNamed[redisProvider.RedisService](injector, "Redis"); err == nil {
+		presence = redisProvider.NewDevicePresence(redisService)
+	}
+
 	return &deviceService{
 		repo:        repo,
 		peerChecker: NewPeerChecker(),
+		presence:    presence,
+		stateConfig: devicestate.LoadConfig(),
 	}, nil
 }
 
@@ -528,9 +540,20 @@ func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string
 	now := time.Now()
 	result := make(dto.CategorizedDevicesResponse, 0, len(rows))
 
+	lastSeenByIMEI := map[string]time.Time{}
+	if s.presence != nil {
+		imeis := make([]string, len(rows))
+		for index, row := range rows {
+			imeis[index] = row.IMEI
+		}
+		lastSeenByIMEI = s.presence.LastSeen(ctx, imeis)
+	}
+
 	for _, row := range rows {
 		battery := 100.0
 		var ignition *bool
+		var gpsFixed *bool
+		clockAdjusted := false
 
 		if row.Attributes != nil && *row.Attributes != "" {
 			var attrs map[string]interface{}
@@ -548,6 +571,12 @@ func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string
 						b := v
 						ignition = &b
 					}
+				}
+				if val, ok := attrs["gps_fixed"].(bool); ok {
+					gpsFixed = &val
+				}
+				if val, ok := attrs["clock_adjusted"].(bool); ok {
+					clockAdjusted = val
 				}
 			}
 		}
@@ -571,22 +600,19 @@ func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string
 			deviceTime = *row.DeviceTime
 		}
 
-		// Default: offline (si no tiene coordenadas nunca o es demasiado antigua)
-		category := "offline"
+		var serverTime time.Time
 		if row.ServerTime != nil {
-			hoursDiff := now.Sub(*row.ServerTime).Hours()
-			isOffline := hoursDiff > 1.5 || (battery < 20 && hoursDiff > 1.0)
-			
-			if !isOffline {
-				if speed > 5 {
-					category = "live"
-				} else if ignition != nil && *ignition {
-					category = "idling"
-				} else {
-					category = "parked"
-				}
-			}
+			serverTime = *row.ServerTime
 		}
+		state := s.stateConfig.Compute(devicestate.Input{
+			Now:                now,
+			LastSeen:           lastSeenByIMEI[row.IMEI],
+			PositionServerTime: serverTime,
+			Speed:              speed,
+			Ignition:           ignition,
+			GPSFixed:           gpsFixed,
+			ClockAdjusted:      clockAdjusted,
+		})
 
 		result = append(result, dto.CategorizedDevice{
 			IMEI:       row.IMEI,
@@ -601,7 +627,12 @@ func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string
 			DeviceTime: deviceTime,
 			Battery:    battery,
 			Ignition:   ignition,
-			Category:   category,
+			Category:   state.Category,
+			ServerTime: serverTime,
+			LastSeen:   state.LastSeen,
+			Online:     state.Online,
+			Movement:   state.Movement,
+			GPS:        state.GPS,
 		})
 	}
 

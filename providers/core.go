@@ -14,11 +14,13 @@ import (
 	groupRepo "github.com/Caknoooo/go-gin-clean-starter/modules/group/repository"
 	healthController "github.com/Caknoooo/go-gin-clean-starter/modules/health/controller"
 	notificationService "github.com/Caknoooo/go-gin-clean-starter/modules/notification/service"
+	positionService "github.com/Caknoooo/go-gin-clean-starter/modules/position/service"
 	userController "github.com/Caknoooo/go-gin-clean-starter/modules/user/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/repository"
 	userService "github.com/Caknoooo/go-gin-clean-starter/modules/user/service"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/fcm"
+	"github.com/Caknoooo/go-gin-clean-starter/providers/devicestate"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
 	"github.com/samber/do"
@@ -101,11 +103,13 @@ func RegisterDependencies(injector *do.Injector) {
 		if redisErr == nil {
 			go websocket.StartRouteEventSubscriber(context.Background(), redisSvc, hub)
 
-			// Detecta en tiempo real cuando un dispositivo deja de reportar posición
-			// (ver DeviceLivenessCache) y reenvía el último DEVICE_UPDATED con
-			// category "offline", sin barrer la flota.
-			ownerCache := redisProvider.NewDeviceOwnerCache(redisSvc)
-			go websocket.StartOfflineWatcher(context.Background(), redisSvc, liveness, ownerCache, hub)
+			// Barrido de presencia: publica online/offline según la última trama de cada IMEI.
+			ownerResolver := positionService.NewDeviceOwnerResolver(do.MustInvokeNamed[*gorm.DB](i, constants.DB), redisProvider.NewDeviceOwnerCache(redisSvc))
+			lookupOwner := func(ctx context.Context, imei string) (websocket.DeviceOwnerInfo, bool) {
+				owner, found := ownerResolver.Resolve(ctx, imei)
+				return websocket.DeviceOwnerInfo{UserID: owner.UserID, VehicleID: owner.VehicleID.String(), TenantID: owner.TenantText()}, found
+			}
+			go websocket.StartPresenceSweeper(context.Background(), redisSvc, redisProvider.NewDevicePresence(redisSvc), liveness, lookupOwner, hub, devicestate.LoadConfig())
 		}
 
 		return wsService, nil

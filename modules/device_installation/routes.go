@@ -19,14 +19,18 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	diController := do.MustInvoke[controller.DeviceInstallationController](injector)
 	jwtService := do.MustInvokeNamed[service.JWTService](injector, constants.JWTService)
 
+	authenticated := middlewares.Authenticate(jwtService)
+	staff := middlewares.AuthorizeInstallerOrAdmin(jwtService)
+
 	routes := server.Group("/api/device-installations")
 	{
-		routes.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), diController.CreateInstallation)
-		routes.POST("/quick", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), diController.QuickCreateInstallation)
-		routes.GET("/mine", middlewares.Authenticate(jwtService), diController.GetMyInstallations)
-		routes.GET("", middlewares.Authenticate(jwtService), diController.GetAllInstallations)
-		routes.GET("/device", middlewares.Authenticate(jwtService), diController.GetInstallationsByIMEI)
-		routes.GET("/vehicle", middlewares.Authenticate(jwtService), diController.GetInstallationsByVehicleID)
-		routes.PUT("/:id/uninstall", middlewares.Authenticate(jwtService), diController.UninstallInstallation)
+		routes.POST("", authenticated, staff, diController.CreateInstallation)
+		routes.POST("/quick", authenticated, staff, diController.QuickCreateInstallation)
+		routes.GET("/mine", authenticated, diController.GetMyInstallations)
+		routes.GET("", authenticated, staff, diController.GetAllInstallations)
+		routes.GET("/history", authenticated, staff, diController.GetHistory)
+		routes.GET("/device", authenticated, staff, diController.GetInstallationsByIMEI)
+		routes.GET("/vehicle", authenticated, staff, diController.GetInstallationsByVehicleID)
+		routes.PUT("/:id/uninstall", authenticated, staff, diController.UninstallInstallation)
 	}
 }

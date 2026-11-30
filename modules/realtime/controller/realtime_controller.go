@@ -10,6 +10,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	"github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
 	"github.com/gin-gonic/gin"
+	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	gorillaWs "github.com/gorilla/websocket"
 	"github.com/samber/do"
 )
@@ -79,6 +80,18 @@ func (c *realtimeController) ServeWS(ctx *gin.Context) {
 	if tenantID == "" {
 		if resolved, ok := tenant.FromContext(ctx.Request.Context()); ok {
 			tenantID = resolved.String()
+		}
+	}
+
+	// Misma regla que el REST: un super_admin ve el tenant que pidió; el resto solo el de su token.
+	if requested, explicit := middlewares.RequestedTenantID(ctx); explicit {
+		switch {
+		case middlewares.IsSuperAdmin(role):
+			tenantID = requested.String()
+		case tenantID != "" && requested.String() != tenantID:
+			_ = conn.WriteMessage(gorillaWs.CloseMessage, gorillaWs.FormatCloseMessage(4003, "TENANT_NOT_RESOLVED"))
+			conn.Close()
+			return
 		}
 	}
 

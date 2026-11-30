@@ -93,3 +93,30 @@ type DeviceInstallationOwnerInfo struct {
 	Name  string    `json:"name"`
 	Email string    `json:"email"`
 }
+
+// DeviceInstallationHistoryItem es una instalación con quién la hizo y quién la retiró.
+type DeviceInstallationHistoryItem struct {
+	InstallationID uuid.UUID          `json:"installation_id"`
+	Imei           string             `json:"imei"`
+	Vehicle        HistoryVehicleInfo `json:"vehicle"`
+	InstalledAt    time.Time          `json:"installed_at"`
+	RemovedAt      *time.Time         `json:"removed_at,omitempty"`
+	InstallReason  *string            `json:"install_reason,omitempty"`
+	RemovalReason  *string            `json:"removal_reason,omitempty"`
+	InstalledBy    *HistoryPerson     `json:"installed_by,omitempty"`
+	RemovedBy      *HistoryPerson     `json:"removed_by,omitempty"`
+}
+
+type HistoryVehicleInfo struct {
+	ID    uuid.UUID `json:"id"`
+	Placa string    `json:"placa"`
+	Make  string    `json:"make,omitempty"`
+	Model string    `json:"model,omitempty"`
+	Color *string   `json:"color,omitempty"`
+}
+
+type HistoryPerson struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Role string    `json:"role,omitempty"`
+}

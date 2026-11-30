@@ -10,6 +10,9 @@ import (
 // maxConnectionsPerUser evita que una app con bug/loop de reconexión agote memoria.
 const maxConnectionsPerUser = 10
 
+// CloseCodeConnectionLimit lo recibe el cliente cuando el usuario ya tiene el máximo de conexiones.
+const CloseCodeConnectionLimit = 4004
+
 type Hub struct {
 	// Clientes registrados: userID -> clientes (un usuario puede tener varias conexiones).
 	clients map[string]map[*Client]bool
@@ -120,6 +123,8 @@ func (h *Hub) handleRegister(client *Client) {
 	if len(h.clients[client.UserID]) >= maxConnectionsPerUser {
 		// No tocar client.Conn: WritePump ya corre en paralelo y es el único que debe escribirle.
 		log.Printf("WS: usuario %s alcanzó el límite de %d conexiones, se rechaza", client.UserID, maxConnectionsPerUser)
+		client.CloseCode = CloseCodeConnectionLimit
+		client.CloseReason = "CONNECTION_LIMIT"
 		close(client.Send)
 		return
 	}

@@ -48,6 +48,11 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user"
 	vehiclemodule "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle"
 	vehicleroute "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_route"
+	auditmodule "github.com/Caknoooo/go-gin-clean-starter/modules/audit"
+	colormodule "github.com/Caknoooo/go-gin-clean-starter/modules/color"
+	userphoto "github.com/Caknoooo/go-gin-clean-starter/modules/user_photo"
+	vehiclephoto "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_photo"
+	vehiclesubtype "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_subtype"
 	vehicletype "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_type"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/providers"
@@ -155,9 +160,14 @@ func main() {
 	alarm_type.RegisterRoutes(server, injector)
 	device.RegisterRoutes(server, injector)
 	makemodule.RegisterRoutes(server, injector)
+	auditmodule.RegisterRoutes(server, injector)
 	vehicletype.RegisterRoutes(server, injector)
+	vehiclesubtype.RegisterRoutes(server, injector)
+	colormodule.RegisterRoutes(server, injector)
 	modelmodule.RegisterRoutes(server, injector)
 	vehiclemodule.RegisterRoutes(server, injector)
+	vehiclephoto.RegisterRoutes(server, injector)
+	userphoto.RegisterRoutes(server, injector)
 	geofence.RegisterRoutes(server, injector)
 	routemodule.RegisterRoutes(server, injector)
 	vehicleroute.RegisterRoutes(server, injector)
