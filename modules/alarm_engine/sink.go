@@ -6,6 +6,7 @@ import (
 	"log"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	mapsservice "github.com/Caknoooo/go-gin-clean-starter/modules/maps/service"
 	notificationdto "github.com/Caknoooo/go-gin-clean-starter/modules/notification_center/dto"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -63,6 +64,7 @@ func (r *EventRecorder) eventData(event Event) map[string]string {
 		data[key] = value
 	}
 	data["rule"] = event.Rule.Name
+	data["map_url"] = mapsservice.PlaceURL(event.Position.Latitude, event.Position.Longitude)
 	return data
 }
 

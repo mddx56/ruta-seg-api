@@ -19,6 +19,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/docs"
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	alarmengine "github.com/Caknoooo/go-gin-clean-starter/modules/alarm_engine"
+	mapsmodule "github.com/Caknoooo/go-gin-clean-starter/modules/maps"
 	notificationevent "github.com/Caknoooo/go-gin-clean-starter/modules/notification_event"
 	pos_handler "github.com/Caknoooo/go-gin-clean-starter/modules/position/grpc_handler"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule"
@@ -188,6 +189,7 @@ func main() {
 	group.RegisterRoutes(server, injector)
 	backup.RegisterRoutes(server, injector)
 	dashboard.RegisterRoutes(server, injector)
+	mapsmodule.RegisterRoutes(server, injector)
 	iam.RegisterRoutes(server, injector)
 	realtime.RegisterRoutes(server, injector)
 
