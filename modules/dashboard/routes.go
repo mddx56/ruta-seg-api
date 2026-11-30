@@ -30,5 +30,6 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 		dashboardRoutes.Use(middlewares.AuthorizeAdmin(jwtService))
 
 		dashboardRoutes.GET("/stats", dashboardController.GetStats)
+		dashboardRoutes.GET("/activity", dashboardController.GetActivity)
 	}
 }

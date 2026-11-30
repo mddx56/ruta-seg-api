@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dashboard/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dashboard/service"
@@ -12,7 +13,13 @@ import (
 
 type DashboardController interface {
 	GetStats(ctx *gin.Context)
+	GetActivity(ctx *gin.Context)
 }
+
+const (
+	defaultActivityDays = 7
+	maxActivityDays     = 90
+)
 
 type dashboardController struct {
 	dashboardService service.DashboardService
@@ -45,5 +52,37 @@ func (c *dashboardController) GetStats(ctx *gin.Context) {
 	}
 
 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_GET_STATS, stats)
+	ctx.JSON(http.StatusOK, res)
+}
+
+// GetActivity godoc
+// @Summary      Actividad de la flota
+// @Description  Vehículos activos y kilómetros por día, y top de vehículos por kilómetros, del tenant actual
+// @Tags         dashboard
+// @Produce      json
+// @Security     BearerAuth
+// @Param        days  query  int  false  "Días hacia atrás (1-90)"  default(7)
+// @Success      200  {object}  utils.Response{data=dto.DashboardActivityResponse}
+// @Failure      401  {object}  utils.Response     "No autorizado"
+// @Failure      403  {object}  utils.Response     "Acceso denegado (Solo Admin)"
+// @Failure      500  {object}  utils.Response     "Error interno del servidor"
+// @Router       /api/dashboard/activity [get]
+func (c *dashboardController) GetActivity(ctx *gin.Context) {
+	days, err := strconv.Atoi(ctx.DefaultQuery("days", strconv.Itoa(defaultActivityDays)))
+	if err != nil || days < 1 {
+		days = defaultActivityDays
+	}
+	if days > maxActivityDays {
+		days = maxActivityDays
+	}
+
+	activity, err := c.dashboardService.GetActivity(ctx.Request.Context(), days)
+	if err != nil {
+		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_ACTIVITY, err.Error(), nil)
+		ctx.JSON(http.StatusInternalServerError, res)
+		return
+	}
+
+	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_GET_ACTIVITY, activity)
 	ctx.JSON(http.StatusOK, res)
 }
