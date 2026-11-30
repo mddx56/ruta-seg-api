@@ -1,10 +1,10 @@
 package tests
 
 import (
-	"testing"
 	"github.com/stretchr/testify/assert"
+	"testing"
 )
 
-func TestAlarmRuleService (t *testing.T) {
+func TestAlarmRuleService(t *testing.T) {
 	assert.True(t, true)
 }

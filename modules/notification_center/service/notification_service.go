@@ -319,6 +319,14 @@ func deviceEventText(notificationType entities.NotificationType, vehicleLabel st
 		return "🚨 Batería desconectada", fmt.Sprintf("%s reporta la corriente desconectada.", vehicleLabel)
 	case entities.NotificationMovingWhileOff:
 		return "⚠️ Movimiento con el vehículo apagado", fmt.Sprintf("%s se está moviendo con el motor apagado.", vehicleLabel)
+	case entities.NotificationSpeedExceeded:
+		return "🚨 Exceso de velocidad", fmt.Sprintf("%s circula a %s km/h (límite %s km/h).", vehicleLabel, data["speed"], data["limit"])
+	case entities.NotificationGeofenceEnter:
+		return "📍 Entró a una geocerca", fmt.Sprintf("%s entró a %s.", vehicleLabel, data["geofence"])
+	case entities.NotificationGeofenceExit:
+		return "📍 Salió de una geocerca", fmt.Sprintf("%s salió de %s.", vehicleLabel, data["geofence"])
+	case entities.NotificationOutOfSchedule:
+		return "🕒 Movimiento fuera de horario", fmt.Sprintf("%s se mueve a %s km/h fuera del horario permitido (%s).", vehicleLabel, data["speed"], data["window"])
 	default:
 		return notificationType.Name, fmt.Sprintf("%s: %s.", vehicleLabel, notificationType.Name)
 	}

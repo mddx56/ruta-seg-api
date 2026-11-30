@@ -12,6 +12,10 @@ const (
 	NotificationPowerDisconnected  = "POWER_DISCONNECTED"
 	NotificationLowInternalBattery = "LOW_INTERNAL_BATTERY"
 	NotificationMovingWhileOff     = "MOVING_WHILE_OFF"
+	NotificationSpeedExceeded      = "SPEED_EXCEEDED"
+	NotificationGeofenceEnter      = "GEOFENCE_ENTER"
+	NotificationGeofenceExit       = "GEOFENCE_EXIT"
+	NotificationOutOfSchedule      = "OUT_OF_SCHEDULE"
 )
 
 const (
@@ -30,6 +34,8 @@ type NotificationType struct {
 	DefaultEnabled bool      `gorm:"not null;default:true" json:"default_enabled"`
 	// Mandatory: el usuario no puede desactivarla en sus preferencias.
 	Mandatory bool `gorm:"not null;default:false" json:"mandatory"`
+	// RequiresRule: el evento lo dispara una regla configurable (alarm_rules) y no una detección fija del socket.
+	RequiresRule bool `gorm:"not null;default:false" json:"requires_rule"`
 
 	Timestamp
 }

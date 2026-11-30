@@ -18,7 +18,9 @@ import (
 	_ "github.com/Caknoooo/go-gin-clean-starter/database/migrations"
 	"github.com/Caknoooo/go-gin-clean-starter/docs"
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
-	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_incident"
+	alarmengine "github.com/Caknoooo/go-gin-clean-starter/modules/alarm_engine"
+	notificationevent "github.com/Caknoooo/go-gin-clean-starter/modules/notification_event"
+	pos_handler "github.com/Caknoooo/go-gin-clean-starter/modules/position/grpc_handler"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_type"
 	appversionmodule "github.com/Caknoooo/go-gin-clean-starter/modules/app_version"
@@ -156,7 +158,7 @@ func main() {
 	user.RegisterRoutes(server, injector)
 	auth.RegisterRoutes(server, injector)
 	alarm_rule.RegisterRoutes(server, injector)
-	alarm_incident.RegisterRoutes(server, injector)
+	notificationevent.RegisterRoutes(server, injector)
 	alarm_type.RegisterRoutes(server, injector)
 	device.RegisterRoutes(server, injector)
 	makemodule.RegisterRoutes(server, injector)
@@ -238,6 +240,11 @@ func main() {
 		ownerResolver := do.MustInvoke[posService.DeviceOwnerResolver](injector)
 		notificationCenter := do.MustInvoke[notificationCenterService.NotificationCenterService](injector)
 
+		var alarms pos_handler.AlarmSubmitter
+		if engine := alarmengine.Register(injector); engine != nil {
+			alarms = engine
+		}
+
 		portGRPC := os.Getenv("GRPC_PORT")
 		if portGRPC == "" {
 			portGRPC = ":50051"
@@ -245,7 +252,7 @@ func main() {
 			portGRPC = ":" + portGRPC
 		}
 
-		grpc_server.StartGRPCServer(devSvc, tenantService, notificationCenter, posSvc, wsSvc, lapSvc, ownerResolver, portGRPC)
+		grpc_server.StartGRPCServer(devSvc, tenantService, notificationCenter, posSvc, wsSvc, lapSvc, ownerResolver, alarms, portGRPC)
 	}()
 
 	run(server)

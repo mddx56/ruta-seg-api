@@ -43,6 +43,7 @@ var Tables = map[string]Mode{
 	"geofences":                Strict,
 	"alarm_rules":              Strict,
 	"alarm_incidents":          Strict,
+	"notification_events":      Strict,
 	"micros.routes":            Strict,
 	"micros.route_fares":       Strict,
 	"micros.vehicle_routes":    Strict,

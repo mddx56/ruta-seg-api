@@ -25,28 +25,30 @@ func (a *AlarmType) BeforeCreate(tx *gorm.DB) (err error) {
 	return
 }
 
-// AlarmRule - Programación de la alarma que configura el cliente
+// AlarmRule configura cuándo se dispara un tipo de notificación con regla (notification_types.requires_rule).
+// El motor la evalúa con cada posición; TimeStart/TimeEnd y DaysOfWeek son la ventana en que aplica
+// (o, en OUT_OF_SCHEDULE, el horario permitido). DaysOfWeek es una máscara: lunes=1 ... domingo=64.
 type AlarmRule struct {
-	ID          uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
+	ID       uuid.UUID `gorm:"type:uuid;primary_key;default:uuid_generate_v4()" json:"id"`
 	TenantID uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
-	Name        string    `gorm:"type:varchar(100);not null" json:"name"`
-	
-	AlarmTypeID uuid.UUID `gorm:"type:uuid;not null" json:"alarm_type_id"`
-	AlarmType   AlarmType `gorm:"foreignKey:AlarmTypeID" json:"alarm_type"`
+	Name     string    `gorm:"type:varchar(100);not null" json:"name"`
 
-	Devices     []Device   `gorm:"many2many:alarm_rule_devices;joinForeignKey:AlarmRuleID;joinReferences:DeviceIMEI" json:"devices,omitempty"` 
-	SpeedLimit  *float64   `gorm:"type:decimal(10,2)" json:"speed_limit,omitempty"` 
-	GeofenceID  *uuid.UUID `gorm:"type:uuid" json:"geofence_id,omitempty"`
-	Geofence    *Geofence  `gorm:"foreignKey:GeofenceID" json:"geofence,omitempty"`
+	NotificationTypeCode string `gorm:"type:varchar(50);not null;default:'';index" json:"notification_type_code"`
 
-	TimeStart   *time.Time `gorm:"type:time" json:"time_start,omitempty"`
-	TimeEnd     *time.Time `gorm:"type:time" json:"time_end,omitempty"`
-	DaysOfWeek  int        `gorm:"not null;default:127" json:"days_of_week"` 
+	// Devices vacío significa todos los dispositivos del tenant.
+	Devices    []Device   `gorm:"many2many:alarm_rule_devices;joinForeignKey:AlarmRuleID;joinReferences:DeviceIMEI" json:"devices,omitempty"`
+	SpeedLimit *float64   `gorm:"type:decimal(10,2)" json:"speed_limit,omitempty"`
+	GeofenceID *uuid.UUID `gorm:"type:uuid" json:"geofence_id,omitempty"`
+	Geofence   *Geofence  `gorm:"foreignKey:GeofenceID" json:"geofence,omitempty"`
 
-	IsActive    bool       `gorm:"default:true" json:"is_active"`
-	
-	CreatedByID uuid.UUID  `gorm:"type:uuid;not null" json:"created_by_id"`
-	User        *User      `gorm:"foreignKey:CreatedByID" json:"user,omitempty"`
+	TimeStart  *string `gorm:"type:time" json:"time_start,omitempty"`
+	TimeEnd    *string `gorm:"type:time" json:"time_end,omitempty"`
+	DaysOfWeek int     `gorm:"not null;default:127" json:"days_of_week"`
+
+	IsActive bool `gorm:"default:true" json:"is_active"`
+
+	CreatedByID uuid.UUID `gorm:"type:uuid;not null" json:"created_by_id"`
+	User        *User     `gorm:"foreignKey:CreatedByID" json:"user,omitempty"`
 	Timestamp
 }
 

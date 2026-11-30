@@ -3,122 +3,282 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
+	alarmengine "github.com/Caknoooo/go-gin-clean-starter/modules/alarm_engine"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/alarm_rule/repository"
+	auditservice "github.com/Caknoooo/go-gin-clean-starter/modules/audit/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/actor"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
+	"github.com/google/uuid"
+	"github.com/samber/do"
 	"gorm.io/gorm"
 )
 
 type AlarmRuleService interface {
-	Create(ctx context.Context, req dto.AlarmRuleCreateRequest) (dto.AlarmRuleResponse, error)
+	Create(ctx context.Context, req dto.AlarmRuleRequest, who actor.Actor) (dto.AlarmRuleResponse, error)
+	Update(ctx context.Context, id uuid.UUID, req dto.AlarmRuleRequest, who actor.Actor) (dto.AlarmRuleResponse, error)
+	Delete(ctx context.Context, id uuid.UUID, who actor.Actor) error
+	ToggleActive(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.AlarmRuleResponse, error)
 	FindAll(ctx context.Context) ([]dto.AlarmRuleResponse, error)
+	FindByID(ctx context.Context, id uuid.UUID) (dto.AlarmRuleResponse, error)
+	ListRuleTypes(ctx context.Context) ([]dto.RuleTypeResponse, error)
 }
 
 type alarmRuleService struct {
-	alarmRuleRepository repository.AlarmRuleRepository
-	db                  *gorm.DB
+	repo     repository.AlarmRuleRepository
+	injector *do.Injector
 }
 
-func NewAlarmRuleService(
-	alarmRuleRepo repository.AlarmRuleRepository,
-	db *gorm.DB,
-) AlarmRuleService {
-	return &alarmRuleService{
-		alarmRuleRepository: alarmRuleRepo,
-		db:                  db,
-	}
+func NewAlarmRuleService(repo repository.AlarmRuleRepository, injector *do.Injector) AlarmRuleService {
+	return &alarmRuleService{repo: repo, injector: injector}
 }
 
-func (s *alarmRuleService) Create(ctx context.Context, req dto.AlarmRuleCreateRequest) (dto.AlarmRuleResponse, error) {
-	days := req.DaysOfWeek
-	if days == 0 {
-		days = 127 // Todos los días por defecto si no se especifica
+func (s *alarmRuleService) Create(ctx context.Context, req dto.AlarmRuleRequest, who actor.Actor) (dto.AlarmRuleResponse, error) {
+	rule, imeis, err := s.build(ctx, req)
+	if err != nil {
+		return dto.AlarmRuleResponse{}, err
+	}
+	rule.CreatedByID = who.UserID
+	for _, imei := range imeis {
+		rule.Devices = append(rule.Devices, entities.Device{IMEI: imei})
 	}
 
-	var devices []entities.Device
-	uniqueIMEIs := make(map[string]bool, len(req.DeviceIMEIs))
-	for _, imei := range req.DeviceIMEIs {
-		if uniqueIMEIs[imei] {
-			continue
-		}
-		uniqueIMEIs[imei] = true
-		devices = append(devices, entities.Device{IMEI: imei})
+	if err := s.repo.Create(ctx, &rule); err != nil {
+		return dto.AlarmRuleResponse{}, err
 	}
+	s.afterChange(ctx, who, rule.ID, entities.AuditActionCreate, nil, snapshot(rule, imeis))
 
-	// La asociación many2many no pasa por la verificación de FKs del plugin: sin
-	// esto se podría asociar un IMEI de otro tenant.
-	if len(uniqueIMEIs) > 0 {
-		imeis := make([]string, 0, len(uniqueIMEIs))
-		for imei := range uniqueIMEIs {
-			imeis = append(imeis, imei)
-		}
-		var found int64
-		if err := s.db.WithContext(ctx).Model(&entities.Device{}).Where("imei IN ?", imeis).Count(&found).Error; err != nil {
-			return dto.AlarmRuleResponse{}, err
-		}
-		if found != int64(len(imeis)) {
-			return dto.AlarmRuleResponse{}, errors.New("uno o más dispositivos no existen")
-		}
+	created, err := s.repo.FindByID(ctx, rule.ID)
+	if err != nil {
+		return dto.AlarmRuleResponse{}, err
 	}
+	return toResponse(created), nil
+}
 
-	alarmRule := entities.AlarmRule{
-		Name:        req.Name,
-		AlarmTypeID: req.AlarmTypeID,
-		Devices:     devices,
-		SpeedLimit:  req.SpeedLimit,
-		GeofenceID:  req.GeofenceID,
-		TimeStart:   req.TimeStart,
-		TimeEnd:     req.TimeEnd,
-		DaysOfWeek:  days,
-		IsActive:    req.IsActive,
-		CreatedByID: req.CreatedByID,
-	}
-
-	if err := s.alarmRuleRepository.Create(ctx, &alarmRule); err != nil {
+func (s *alarmRuleService) Update(ctx context.Context, id uuid.UUID, req dto.AlarmRuleRequest, who actor.Actor) (dto.AlarmRuleResponse, error) {
+	current, err := s.find(ctx, id)
+	if err != nil {
 		return dto.AlarmRuleResponse{}, err
 	}
 
-	return dto.AlarmRuleResponse{
-		ID:          alarmRule.ID,
-		Name:        alarmRule.Name,
-		AlarmTypeID: alarmRule.AlarmTypeID,
-		DeviceIMEIs: req.DeviceIMEIs,
-		SpeedLimit:  alarmRule.SpeedLimit,
-		GeofenceID:  alarmRule.GeofenceID,
-		TimeStart:   alarmRule.TimeStart,
-		TimeEnd:     alarmRule.TimeEnd,
-		DaysOfWeek:  alarmRule.DaysOfWeek,
-		IsActive:    alarmRule.IsActive,
-		CreatedByID: alarmRule.CreatedByID,
-	}, nil
+	rule, imeis, err := s.build(ctx, req)
+	if err != nil {
+		return dto.AlarmRuleResponse{}, err
+	}
+	rule.ID = id
+	if req.IsActive == nil {
+		rule.IsActive = current.IsActive
+	}
+	if err := s.repo.Update(ctx, &rule, imeis); err != nil {
+		return dto.AlarmRuleResponse{}, translateNotFound(err)
+	}
+	s.afterChange(ctx, who, id, entities.AuditActionUpdate, snapshot(current, deviceIMEIs(current)), snapshot(rule, imeis))
+
+	updated, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return dto.AlarmRuleResponse{}, err
+	}
+	return toResponse(updated), nil
+}
+
+func (s *alarmRuleService) Delete(ctx context.Context, id uuid.UUID, who actor.Actor) error {
+	current, err := s.find(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return translateNotFound(err)
+	}
+	s.afterChange(ctx, who, id, entities.AuditActionDelete, snapshot(current, deviceIMEIs(current)), nil)
+	return nil
+}
+
+func (s *alarmRuleService) ToggleActive(ctx context.Context, id uuid.UUID, who actor.Actor) (dto.AlarmRuleResponse, error) {
+	current, err := s.find(ctx, id)
+	if err != nil {
+		return dto.AlarmRuleResponse{}, err
+	}
+	if err := s.repo.SetActive(ctx, id, !current.IsActive); err != nil {
+		return dto.AlarmRuleResponse{}, translateNotFound(err)
+	}
+	s.afterChange(ctx, who, id, entities.AuditActionUpdate,
+		map[string]any{"is_active": current.IsActive}, map[string]any{"is_active": !current.IsActive})
+
+	updated, err := s.find(ctx, id)
+	if err != nil {
+		return dto.AlarmRuleResponse{}, err
+	}
+	return toResponse(updated), nil
 }
 
 func (s *alarmRuleService) FindAll(ctx context.Context) ([]dto.AlarmRuleResponse, error) {
-	alarmRules, err := s.alarmRuleRepository.FindAll(ctx)
+	rules, err := s.repo.FindAll(ctx)
 	if err != nil {
 		return nil, err
 	}
+	responses := make([]dto.AlarmRuleResponse, 0, len(rules))
+	for _, rule := range rules {
+		responses = append(responses, toResponse(rule))
+	}
+	return responses, nil
+}
 
-	var responses []dto.AlarmRuleResponse
-	for _, ar := range alarmRules {
-		var imeis []string
-		for _, dev := range ar.Devices {
-			imeis = append(imeis, dev.IMEI)
-		}
-		responses = append(responses, dto.AlarmRuleResponse{
-			ID:          ar.ID,
-			Name:        ar.Name,
-			AlarmTypeID: ar.AlarmTypeID,
-			DeviceIMEIs: imeis,
-			SpeedLimit:  ar.SpeedLimit,
-			GeofenceID:  ar.GeofenceID,
-			TimeStart:   ar.TimeStart,
-			TimeEnd:     ar.TimeEnd,
-			DaysOfWeek:  ar.DaysOfWeek,
-			IsActive:    ar.IsActive,
-			CreatedByID: ar.CreatedByID,
+func (s *alarmRuleService) FindByID(ctx context.Context, id uuid.UUID) (dto.AlarmRuleResponse, error) {
+	rule, err := s.find(ctx, id)
+	if err != nil {
+		return dto.AlarmRuleResponse{}, err
+	}
+	return toResponse(rule), nil
+}
+
+func (s *alarmRuleService) ListRuleTypes(ctx context.Context) ([]dto.RuleTypeResponse, error) {
+	types, err := s.repo.ListRuleTypes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	responses := make([]dto.RuleTypeResponse, 0, len(types))
+	for _, notificationType := range types {
+		responses = append(responses, dto.RuleTypeResponse{
+			Code:        notificationType.Code,
+			Name:        notificationType.Name,
+			Description: notificationType.Description,
+			Level:       notificationType.Level,
 		})
 	}
 	return responses, nil
+}
+
+func (s *alarmRuleService) find(ctx context.Context, id uuid.UUID) (entities.AlarmRule, error) {
+	rule, err := s.repo.FindByID(ctx, id)
+	return rule, translateNotFound(err)
+}
+
+func translateNotFound(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return dto.ErrRuleNotFound
+	}
+	return err
+}
+
+// build valida la solicitud contra su tipo y contra lo que existe en el tenant, y arma la entidad.
+func (s *alarmRuleService) build(ctx context.Context, req dto.AlarmRuleRequest) (entities.AlarmRule, []string, error) {
+	if _, err := s.repo.FindRuleType(ctx, req.NotificationTypeCode); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return entities.AlarmRule{}, nil, invalidRule("el tipo %q no existe o no admite reglas", req.NotificationTypeCode)
+		}
+		return entities.AlarmRule{}, nil, err
+	}
+	normalized, err := validateRule(req)
+	if err != nil {
+		return entities.AlarmRule{}, nil, err
+	}
+
+	imeis := uniqueIMEIs(req.DeviceIMEIs)
+	if len(imeis) > 0 {
+		found, err := s.repo.CountDevices(ctx, imeis)
+		if err != nil {
+			return entities.AlarmRule{}, nil, err
+		}
+		if found != int64(len(imeis)) {
+			return entities.AlarmRule{}, nil, invalidRule("uno o más dispositivos no existen")
+		}
+	}
+	if req.GeofenceID != nil {
+		active, err := s.repo.GeofenceActive(ctx, *req.GeofenceID)
+		if err != nil {
+			return entities.AlarmRule{}, nil, err
+		}
+		if !active {
+			return entities.AlarmRule{}, nil, invalidRule("la geocerca no existe o está pausada")
+		}
+	}
+
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+	return entities.AlarmRule{
+		Name:                 req.Name,
+		NotificationTypeCode: req.NotificationTypeCode,
+		SpeedLimit:           req.SpeedLimit,
+		GeofenceID:           req.GeofenceID,
+		TimeStart:            normalized.timeStart,
+		TimeEnd:              normalized.timeEnd,
+		DaysOfWeek:           normalized.daysOfWeek,
+		IsActive:             isActive,
+	}, imeis, nil
+}
+
+func (s *alarmRuleService) afterChange(ctx context.Context, who actor.Actor, id uuid.UUID, action entities.AuditAction, before, after map[string]any) {
+	if invalidator, err := do.Invoke[alarmengine.RuleInvalidator](s.injector); err == nil {
+		if tenantID, ok := tenant.FromContext(ctx); ok {
+			invalidator.Invalidate(uuid.UUID(tenantID))
+		}
+	}
+	if audit, err := do.Invoke[auditservice.ChangeLogService](s.injector); err == nil {
+		audit.Record(ctx, auditservice.Entry{Actor: who, Entity: auditservice.EntityAlarmRule, EntityID: id, Action: action, Before: before, After: after})
+	}
+}
+
+func uniqueIMEIs(imeis []string) []string {
+	seen := make(map[string]struct{}, len(imeis))
+	unique := make([]string, 0, len(imeis))
+	for _, imei := range imeis {
+		if imei == "" {
+			continue
+		}
+		if _, duplicated := seen[imei]; duplicated {
+			continue
+		}
+		seen[imei] = struct{}{}
+		unique = append(unique, imei)
+	}
+	return unique
+}
+
+func deviceIMEIs(rule entities.AlarmRule) []string {
+	imeis := make([]string, 0, len(rule.Devices))
+	for _, device := range rule.Devices {
+		imeis = append(imeis, device.IMEI)
+	}
+	return imeis
+}
+
+func snapshot(rule entities.AlarmRule, imeis []string) map[string]any {
+	return map[string]any{
+		"name":        rule.Name,
+		"type":        rule.NotificationTypeCode,
+		"speed_limit": rule.SpeedLimit,
+		"geofence_id": rule.GeofenceID,
+		"time_start":  rule.TimeStart,
+		"time_end":    rule.TimeEnd,
+		"days":        rule.DaysOfWeek,
+		"is_active":   rule.IsActive,
+		"devices":     fmt.Sprintf("%d", len(imeis)),
+	}
+}
+
+func toResponse(rule entities.AlarmRule) dto.AlarmRuleResponse {
+	response := dto.AlarmRuleResponse{
+		ID:                   rule.ID,
+		Name:                 rule.Name,
+		NotificationTypeCode: rule.NotificationTypeCode,
+		DeviceIMEIs:          deviceIMEIs(rule),
+		SpeedLimit:           rule.SpeedLimit,
+		GeofenceID:           rule.GeofenceID,
+		TimeStart:            ClockLabel(rule.TimeStart),
+		TimeEnd:              ClockLabel(rule.TimeEnd),
+		DaysOfWeek:           rule.DaysOfWeek,
+		IsActive:             rule.IsActive,
+		CreatedByID:          rule.CreatedByID,
+		CreatedAt:            rule.CreatedAt,
+	}
+	if rule.Geofence != nil {
+		name := rule.Geofence.Name
+		response.GeofenceName = &name
+	}
+	return response
 }

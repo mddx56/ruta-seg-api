@@ -6,13 +6,20 @@ import (
 	"log"
 	"time"
 
+	alarmengine "github.com/Caknoooo/go-gin-clean-starter/modules/alarm_engine"
 	lapservice "github.com/Caknoooo/go-gin-clean-starter/modules/lap/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/service"
 	pb "github.com/Caknoooo/go-gin-clean-starter/pkg/pb/position_proto"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
 	providerWS "github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
+	"github.com/google/uuid"
 )
+
+// AlarmSubmitter recibe cada posición para evaluar las reglas de alarma sin bloquear la ingesta.
+type AlarmSubmitter interface {
+	Submit(position alarmengine.Position)
+}
 
 type PositionGRPCHandler struct {
 	pb.UnimplementedPositionServiceServer
@@ -20,14 +27,16 @@ type PositionGRPCHandler struct {
 	wsService       providerWS.WebsocketService
 	lapService      lapservice.LapService
 	ownerResolver   service.DeviceOwnerResolver
+	alarms          AlarmSubmitter
 }
 
-func NewPositionGRPCHandler(s service.PositionService, wsSvc providerWS.WebsocketService, lapSvc lapservice.LapService, resolver service.DeviceOwnerResolver) *PositionGRPCHandler {
+func NewPositionGRPCHandler(s service.PositionService, wsSvc providerWS.WebsocketService, lapSvc lapservice.LapService, resolver service.DeviceOwnerResolver, alarms AlarmSubmitter) *PositionGRPCHandler {
 	return &PositionGRPCHandler{
 		positionService: s,
 		wsService:       wsSvc,
 		lapService:      lapSvc,
 		ownerResolver:   resolver,
+		alarms:          alarms,
 	}
 }
 
@@ -93,7 +102,7 @@ func (h *PositionGRPCHandler) SavePosition(ctx context.Context, req *pb.SavePosi
 
 // broadcastAndEvaluate resuelve el dueño (con caché) y notifica en background, sin demorar la respuesta gRPC.
 func (h *PositionGRPCHandler) broadcastAndEvaluate(imei string, attributes *string, result dto.PositionResponse) {
-	if h.wsService == nil && h.lapService == nil {
+	if h.wsService == nil && h.lapService == nil && h.alarms == nil {
 		return
 	}
 
@@ -122,6 +131,21 @@ func (h *PositionGRPCHandler) broadcastAndEvaluate(imei string, attributes *stri
 				Ignition:   parsedAttrs.ignition,
 				Satellites: parsedAttrs.satellites,
 			})
+		}
+
+		if found && h.alarms != nil {
+			if userID, err := uuid.Parse(owner.UserID); err == nil {
+				h.alarms.Submit(alarmengine.Position{
+					IMEI:      imei,
+					TenantID:  owner.TenantID,
+					VehicleID: owner.VehicleID,
+					UserID:    userID,
+					Latitude:  result.Latitude,
+					Longitude: result.Longitude,
+					Speed:     float64(result.Speed),
+					At:        result.DeviceTime,
+				})
+			}
 		}
 
 		if found && h.lapService != nil {

@@ -22,7 +22,7 @@ import (
 	"google.golang.org/grpc"
 )
 
-func StartGRPCServer(devService service.DeviceService, tenants tenantService.TenantService, notificationCenter notificationCenterService.NotificationCenterService, posService pos_service.PositionService, wsService providerWS.WebsocketService, lapService lap_service.LapService, ownerResolver pos_service.DeviceOwnerResolver, port string) {
+func StartGRPCServer(devService service.DeviceService, tenants tenantService.TenantService, notificationCenter notificationCenterService.NotificationCenterService, posService pos_service.PositionService, wsService providerWS.WebsocketService, lapService lap_service.LapService, ownerResolver pos_service.DeviceOwnerResolver, alarms pos_handler.AlarmSubmitter, port string) {
 	lis, err := net.Listen("tcp", port)
 	if err != nil {
 		log.Fatalf("failed to listen on port %s: %v", port, err)
@@ -32,7 +32,7 @@ func StartGRPCServer(devService service.DeviceService, tenants tenantService.Ten
 
 	// Inicializar Handlers
 	devHandler := grpc_handler.NewDeviceGRPCHandler(devService, tenants)
-	positionHandler := pos_handler.NewPositionGRPCHandler(posService, wsService, lapService, ownerResolver)
+	positionHandler := pos_handler.NewPositionGRPCHandler(posService, wsService, lapService, ownerResolver, alarms)
 	notificationHandler := notificationCenterHandler.NewNotificationGRPCHandler(notificationCenter, ownerResolver, tenants)
 
 	// Registrar Servicios
