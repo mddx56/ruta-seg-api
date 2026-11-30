@@ -16,6 +16,8 @@ import (
 const (
 	EntityVehicle      = "vehicle"
 	EntityInstallation = "installation"
+	EntityGeofence     = "geofence"
+	EntityAlarmRule    = "alarm_rule"
 
 	DefaultHistoryLimit = 100
 )

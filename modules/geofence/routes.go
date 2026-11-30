@@ -30,5 +30,6 @@ func RegisterRoutes(router *gin.Engine, injector *do.Injector) {
 		geofenceGroup.GET("/:id", middlewares.Authenticate(jwtService), geofenceController.FindByID)
 		geofenceGroup.PUT("/:id", middlewares.Authenticate(jwtService), geofenceController.Update)
 		geofenceGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), geofenceController.ChangeStatus)
+		geofenceGroup.DELETE("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdmin(jwtService), geofenceController.Delete)
 	}
 }
