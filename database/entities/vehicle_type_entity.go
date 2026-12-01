@@ -12,6 +12,11 @@ type VehicleType struct {
 	// para poder referenciarlo desde otros módulos sin depender del UUID.
 	Code *string `gorm:"type:varchar(8)" json:"code,omitempty"`
 
+	// Nombres de icono que cada cliente (web, móvil) traduce a su propia librería; la API solo los guarda.
+	IconWeb    *string `gorm:"type:varchar(64)" json:"icon_web,omitempty"`
+	IconMobile *string `gorm:"type:varchar(64)" json:"icon_mobile,omitempty"`
+	Color      string  `gorm:"type:varchar(7);not null;default:#6B7280" json:"color"`
+
 	Models []Model `gorm:"foreignKey:VehicleTypeID" json:"models,omitempty"`
 
 	Timestamp

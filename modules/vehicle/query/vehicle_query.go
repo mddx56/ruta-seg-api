@@ -62,7 +62,7 @@ func (v *Vehicle) ToResponse() dto.VehicleResponse {
 			EngineCC:  v.Model.EngineCC,
 		}
 		if v.Model.VehicleType != nil {
-			modelInfo.VehicleType = &dto.VehicleTypeInfo{ID: v.Model.VehicleType.ID, Name: v.Model.VehicleType.TypeName}
+			modelInfo.VehicleType = &dto.VehicleTypeInfo{ID: v.Model.VehicleType.ID, Name: v.Model.VehicleType.TypeName, IconWeb: v.Model.VehicleType.IconWeb, IconMobile: v.Model.VehicleType.IconMobile, Color: v.Model.VehicleType.Color}
 		}
 		if v.Model.Subtype != nil {
 			modelInfo.Subtype = &dto.SubtypeInfo{ID: v.Model.Subtype.ID, Name: v.Model.Subtype.Name}

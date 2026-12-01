@@ -1,6 +1,10 @@
 package controller
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_type/dto"
@@ -10,6 +14,25 @@ import (
 	"github.com/google/uuid"
 	"github.com/samber/do"
 )
+
+// failWrite responde 400 a los errores de validación de icono o color y 500 al resto.
+func failWrite(ctx *gin.Context, err error) {
+	if errors.Is(err, dto.ErrInvalidIcon) || errors.Is(err, dto.ErrInvalidColor) {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_BAD_REQUEST, err.Error(), nil))
+		return
+	}
+	ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
+}
+
+// etagOf identifica el contenido de la lista: cambia solo si cambia algún tipo.
+func etagOf(payload any) (string, bool) {
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", false
+	}
+	sum := sha256.Sum256(encoded)
+	return `W/"` + hex.EncodeToString(sum[:8]) + `"`, true
+}
 
 type VehicleTypeController interface {
 	Create(ctx *gin.Context)
@@ -50,7 +73,7 @@ func (c *vehicleTypeController) Create(ctx *gin.Context) {
 
 	res, err := c.service.Create(ctx.Request.Context(), req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
+		failWrite(ctx, err)
 		return
 	}
 
@@ -86,7 +109,7 @@ func (c *vehicleTypeController) Update(ctx *gin.Context) {
 
 	res, err := c.service.Update(ctx.Request.Context(), req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
+		failWrite(ctx, err)
 		return
 	}
 
@@ -104,7 +127,7 @@ func (c *vehicleTypeController) Update(ctx *gin.Context) {
 // @Failure      400  {object}  utils.Response
 // @Failure      500  {object}  utils.Response
 // @Router       /api/vehicle-types/{id}/status [patch]
-func (c  *vehicleTypeController) ChangeStatus(ctx *gin.Context) {
+func (c *vehicleTypeController) ChangeStatus(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed("ID Invalido", err.Error(), nil))
@@ -133,6 +156,16 @@ func (c *vehicleTypeController) FindAll(ctx *gin.Context) {
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(dto.MESSAGE_INTERNAL_SERVER_ERROR, err.Error(), nil))
 		return
+	}
+
+	// no-cache obliga a revalidar siempre, así un cambio del admin se ve de inmediato; con ETag la respuesta es un 304 sin cuerpo.
+	ctx.Header("Cache-Control", "private, no-cache")
+	if etag, ok := etagOf(res); ok {
+		ctx.Header("ETag", etag)
+		if ctx.GetHeader("If-None-Match") == etag {
+			ctx.AbortWithStatus(http.StatusNotModified)
+			return
+		}
 	}
 
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS, res))

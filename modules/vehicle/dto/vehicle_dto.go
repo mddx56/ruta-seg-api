@@ -102,8 +102,11 @@ type MakeInfo struct {
 }
 
 type VehicleTypeInfo struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	IconWeb    *string   `json:"icon_web,omitempty"`
+	IconMobile *string   `json:"icon_mobile,omitempty"`
+	Color      string    `json:"color"`
 }
 
 type VehicleFullDeviceInfo struct {

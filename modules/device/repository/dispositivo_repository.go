@@ -32,18 +32,19 @@ type DeviceRepository interface {
 }
 
 type DeviceStatusRow struct {
-	IMEI       string     `gorm:"column:imei"`
-	Placa      string     `gorm:"column:placa"`
-	Make       string     `gorm:"column:make"`
-	Model      string     `gorm:"column:model"`
-	Color      string     `gorm:"column:color"`
-	Latitude   *float64   `gorm:"column:latitude"`
-	Longitude  *float64   `gorm:"column:longitude"`
-	Speed      *int       `gorm:"column:speed"`
-	Course     *int       `gorm:"column:course"`
-	DeviceTime *time.Time `gorm:"column:device_time"`
-	ServerTime *time.Time `gorm:"column:server_time"`
-	Attributes *string    `gorm:"column:attributes"`
+	IMEI          string     `gorm:"column:imei"`
+	Placa         string     `gorm:"column:placa"`
+	Make          string     `gorm:"column:make"`
+	Model         string     `gorm:"column:model"`
+	Color         string     `gorm:"column:color"`
+	VehicleTypeID string     `gorm:"column:vehicle_type_id"`
+	Latitude      *float64   `gorm:"column:latitude"`
+	Longitude     *float64   `gorm:"column:longitude"`
+	Speed         *int       `gorm:"column:speed"`
+	Course        *int       `gorm:"column:course"`
+	DeviceTime    *time.Time `gorm:"column:device_time"`
+	ServerTime    *time.Time `gorm:"column:server_time"`
+	Attributes    *string    `gorm:"column:attributes"`
 }
 
 type deviceRepository struct {
@@ -186,11 +187,12 @@ func (r *deviceRepository) FindAllForExport(ctx context.Context, includeDisabled
 func (r *deviceRepository) GetDevicesWithLastPosition(ctx context.Context, userID string, isAdmin bool) ([]DeviceStatusRow, error) {
 	// Paso 1: metadatos de instalación/vehículo desde Postgres (sin posición)
 	type installMeta struct {
-		IMEI  string `gorm:"column:imei"`
-		Placa string `gorm:"column:placa"`
-		Make  string `gorm:"column:make"`
-		Model string `gorm:"column:model"`
-		Color string `gorm:"column:color"`
+		IMEI          string `gorm:"column:imei"`
+		Placa         string `gorm:"column:placa"`
+		Make          string `gorm:"column:make"`
+		Model         string `gorm:"column:model"`
+		Color         string `gorm:"column:color"`
+		VehicleTypeID string `gorm:"column:vehicle_type_id"`
 	}
 	metaQuery := `
 		SELECT
@@ -198,7 +200,8 @@ func (r *deviceRepository) GetDevicesWithLastPosition(ctx context.Context, userI
 			COALESCE(v.placa, '')       AS placa,
 			COALESCE(vm.make_name, '')  AS make,
 			COALESCE(vmo.model_name,'') AS model,
-			COALESCE(v.color, '')       AS color
+			COALESCE(v.color, '')       AS color,
+			COALESCE(vmo.vehicle_type_id::text, '') AS vehicle_type_id
 		FROM device_installations di
 		JOIN vehicles v ON v.id = di.vehicle_id
 		LEFT JOIN models vmo ON vmo.id = v.model_id
@@ -235,17 +238,18 @@ func (r *deviceRepository) GetDevicesWithLastPosition(ctx context.Context, userI
 	rows := make([]DeviceStatusRow, 0, len(metas))
 	for _, m := range metas {
 		row := DeviceStatusRow{
-			IMEI:  m.IMEI,
-			Placa: m.Placa,
-			Make:  m.Make,
-			Model: m.Model,
-			Color: m.Color,
+			IMEI:          m.IMEI,
+			Placa:         m.Placa,
+			Make:          m.Make,
+			Model:         m.Model,
+			Color:         m.Color,
+			VehicleTypeID: m.VehicleTypeID,
 		}
 		if pos, ok := posMap[m.IMEI]; ok {
-			row.Latitude   = &pos.Latitude
-			row.Longitude  = &pos.Longitude
-			row.Speed      = &pos.Speed
-			row.Course     = &pos.Course
+			row.Latitude = &pos.Latitude
+			row.Longitude = &pos.Longitude
+			row.Speed = &pos.Speed
+			row.Course = &pos.Course
 			row.DeviceTime = &pos.DeviceTime
 			row.ServerTime = &pos.ServerTime
 			row.Attributes = pos.Attributes
@@ -294,4 +298,3 @@ func (r *deviceRepository) resolvePositions(ctx context.Context, imeis []string)
 	}
 	return result
 }
-

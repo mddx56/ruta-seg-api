@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
-	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
-	tenantService "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
-	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/repository"
 	auditService "github.com/Caknoooo/go-gin-clean-starter/modules/audit/service"
+	tenantService "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
+	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/actor"
 	"github.com/google/uuid"
 	"github.com/samber/do"
@@ -365,14 +365,17 @@ func (s *vehicleService) FindByChassisFull(ctx context.Context, chassis string) 
 
 	base := s.mapToResponse(vehicle)
 	res := dto.VehicleFullResponse{
-		Vehicle: base,
+		Vehicle:                  base,
 		AvailableForInstallation: true,
 	}
 
 	if vehicle.Model != nil && vehicle.Model.VehicleType != nil {
 		res.VehicleType = &dto.VehicleTypeInfo{
-			ID:   vehicle.Model.VehicleType.ID,
-			Name: vehicle.Model.VehicleType.TypeName,
+			ID:         vehicle.Model.VehicleType.ID,
+			Name:       vehicle.Model.VehicleType.TypeName,
+			IconWeb:    vehicle.Model.VehicleType.IconWeb,
+			IconMobile: vehicle.Model.VehicleType.IconMobile,
+			Color:      vehicle.Model.VehicleType.Color,
 		}
 	}
 
@@ -416,9 +419,9 @@ func (s *vehicleService) mapToResponse(vehicle entities.Vehicle) dto.VehicleResp
 
 	if vehicle.User != nil {
 		response.User = &dto.UserInfo{
-			ID:    vehicle.User.ID,
-			Name:  vehicle.User.Name,
-			Email: vehicle.User.Email,
+			ID:       vehicle.User.ID,
+			Name:     vehicle.User.Name,
+			Email:    vehicle.User.Email,
 			ImageURL: vehicle.User.ImageUrl,
 		}
 	}
@@ -430,7 +433,7 @@ func (s *vehicleService) mapToResponse(vehicle entities.Vehicle) dto.VehicleResp
 			EngineCC:  vehicle.Model.EngineCC,
 		}
 		if vehicle.Model.VehicleType != nil {
-			modelInfo.VehicleType = &dto.VehicleTypeInfo{ID: vehicle.Model.VehicleType.ID, Name: vehicle.Model.VehicleType.TypeName}
+			modelInfo.VehicleType = &dto.VehicleTypeInfo{ID: vehicle.Model.VehicleType.ID, Name: vehicle.Model.VehicleType.TypeName, IconWeb: vehicle.Model.VehicleType.IconWeb, IconMobile: vehicle.Model.VehicleType.IconMobile, Color: vehicle.Model.VehicleType.Color}
 		}
 		if vehicle.Model.Subtype != nil {
 			modelInfo.Subtype = &dto.SubtypeInfo{ID: vehicle.Model.Subtype.ID, Name: vehicle.Model.Subtype.Name}

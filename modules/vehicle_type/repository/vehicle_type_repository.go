@@ -39,11 +39,11 @@ func (r *vehicleTypeRepository) Update(ctx context.Context, vehicleType *entitie
 	// This prevents GORM from trying to update preloaded associations
 	return r.db.WithContext(ctx).
 		Model(vehicleType).
-		Select("type_name", "code", "updated_at").
+		Select("type_name", "code", "icon_web", "icon_mobile", "color", "updated_at").
 		Updates(vehicleType).Error
 }
 
-func (r  *vehicleTypeRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error {
+func (r *vehicleTypeRepository) ChangeStatus(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Exec("UPDATE vehicle_types SET status = NOT status WHERE id = ?", id).Error
 }
 

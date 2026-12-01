@@ -164,24 +164,25 @@ type (
 	// ── Categorized Dashboard DTOs ───────────────────────────────────
 
 	CategorizedDevice struct {
-		IMEI       string    `json:"imei"`
-		Placa      string    `json:"placa"`
-		Make       string    `json:"make"`
-		Model      string    `json:"model"`
-		Color      string    `json:"color"`
-		Latitude   float64   `json:"latitude"`
-		Longitude  float64   `json:"longitude"`
-		Speed      int       `json:"speed"`
-		Course     int       `json:"course"`
-		DeviceTime time.Time `json:"device_time"`
-		Category   string    `json:"category"`
-		Battery    float64   `json:"battery"`
-		Ignition   *bool     `json:"ignition,omitempty"`
-		ServerTime time.Time `json:"server_time"`
-		LastSeen   time.Time `json:"last_seen"`
-		Online     bool      `json:"online"`
-		Movement   string    `json:"movement"`
-		GPS        string    `json:"gps"`
+		IMEI          string    `json:"imei"`
+		Placa         string    `json:"placa"`
+		Make          string    `json:"make"`
+		Model         string    `json:"model"`
+		Color         string    `json:"color"`
+		VehicleTypeID string    `json:"vehicle_type_id,omitempty"`
+		Latitude      float64   `json:"latitude"`
+		Longitude     float64   `json:"longitude"`
+		Speed         int       `json:"speed"`
+		Course        int       `json:"course"`
+		DeviceTime    time.Time `json:"device_time"`
+		Category      string    `json:"category"`
+		Battery       float64   `json:"battery"`
+		Ignition      *bool     `json:"ignition,omitempty"`
+		ServerTime    time.Time `json:"server_time"`
+		LastSeen      time.Time `json:"last_seen"`
+		Online        bool      `json:"online"`
+		Movement      string    `json:"movement"`
+		GPS           string    `json:"gps"`
 	}
 
 	CategorizedDevicesResponse = []CategorizedDevice

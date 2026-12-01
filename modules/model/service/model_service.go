@@ -87,7 +87,7 @@ func (s *modelService) Update(ctx context.Context, req dto.ModelUpdateRequest) (
 	return s.mapToResponse(model), nil
 }
 
-func (s  *modelService) ChangeStatus(ctx context.Context, id uuid.UUID) error {
+func (s *modelService) ChangeStatus(ctx context.Context, id uuid.UUID) error {
 	return s.repo.ChangeStatus(ctx, id)
 }
 
@@ -138,8 +138,11 @@ func (s *modelService) mapToResponse(model entities.Model) dto.ModelResponse {
 
 	if model.VehicleType != nil {
 		response.VehicleType = &dto.VehicleTypeInfo{
-			ID:       model.VehicleType.ID,
-			TypeName: model.VehicleType.TypeName,
+			ID:         model.VehicleType.ID,
+			TypeName:   model.VehicleType.TypeName,
+			IconWeb:    model.VehicleType.IconWeb,
+			IconMobile: model.VehicleType.IconMobile,
+			Color:      model.VehicleType.Color,
 		}
 	}
 

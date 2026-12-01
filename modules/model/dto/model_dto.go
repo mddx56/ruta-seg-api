@@ -17,18 +17,18 @@ const (
 )
 
 type ModelCreateRequest struct {
-	Name          string    `json:"name" binding:"required"`
-	VehicleTypeID uuid.UUID `json:"vehicle_type_id" binding:"required"`
-	MakeID        uuid.UUID `json:"make_id" binding:"required"`
+	Name          string     `json:"name" binding:"required"`
+	VehicleTypeID uuid.UUID  `json:"vehicle_type_id" binding:"required"`
+	MakeID        uuid.UUID  `json:"make_id" binding:"required"`
 	SubtypeID     *uuid.UUID `json:"subtype_id" binding:"omitzero"`
 	EngineCC      *int       `json:"engine_cc" binding:"omitzero,min=1,max=5000"`
 }
 
 type ModelUpdateRequest struct {
-	ID            uuid.UUID `json:"id" binding:"required"`
-	Name          string    `json:"name" binding:"omitempty"`
-	VehicleTypeID uuid.UUID `json:"vehicle_type_id" binding:"omitempty"`
-	MakeID        uuid.UUID `json:"make_id" binding:"omitempty"`
+	ID            uuid.UUID  `json:"id" binding:"required"`
+	Name          string     `json:"name" binding:"omitempty"`
+	VehicleTypeID uuid.UUID  `json:"vehicle_type_id" binding:"omitempty"`
+	MakeID        uuid.UUID  `json:"make_id" binding:"omitempty"`
 	SubtypeID     *uuid.UUID `json:"subtype_id" binding:"omitzero"`
 	EngineCC      *int       `json:"engine_cc" binding:"omitzero,min=1,max=5000"`
 }
@@ -45,8 +45,11 @@ type ModelResponse struct {
 }
 
 type VehicleTypeInfo struct {
-	ID       uuid.UUID `json:"id"`
-	TypeName string    `json:"type_name"`
+	ID         uuid.UUID `json:"id"`
+	TypeName   string    `json:"type_name"`
+	IconWeb    *string   `json:"icon_web,omitempty"`
+	IconMobile *string   `json:"icon_mobile,omitempty"`
+	Color      string    `json:"color"`
 }
 
 type SubtypeInfo struct {
