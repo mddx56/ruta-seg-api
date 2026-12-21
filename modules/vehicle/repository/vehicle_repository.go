@@ -79,7 +79,7 @@ func (r *vehicleRepository) FindAllSimple(ctx context.Context, available bool) (
 	if available {
 		var occupiedVehicleIDs []uuid.UUID
 		r.db.WithContext(ctx).Table("device_installations").
-			Where("removed_at IS NULL AND status = ?", true).
+			Scopes(entities.ActiveInstallation).
 			Pluck("vehicle_id", &occupiedVehicleIDs)
 
 		if len(occupiedVehicleIDs) > 0 {

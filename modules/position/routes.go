@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/position/repository"
 	positionService "github.com/Caknoooo/go-gin-clean-starter/modules/position/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/gin-gonic/gin"
@@ -56,7 +57,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 		routes.GET("/last", middlewares.Authenticate(jwtService), positionController.GetLastPosition)
 		routes.GET("/latest", middlewares.Authenticate(jwtService), positionController.GetLastPositionsOfAllDevices)
 		routes.GET("/device", middlewares.Authenticate(jwtService), positionController.GetPositionsByIMEI)
-		routes.GET("/device-details", middlewares.Authenticate(jwtService), middlewares.AuthorizeAdmin(jwtService), positionController.GetPositionsWithVehicleInfoByIMEIAndDate)
+		routes.GET("/device-details", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebPositionsViewDetails)), positionController.GetPositionsWithVehicleInfoByIMEIAndDate)
 		routes.GET("/coordinates", middlewares.Authenticate(jwtService), positionController.GetCoordinatesByIMEIAndDate)
 		routes.GET("/route", middlewares.Authenticate(jwtService), positionController.GetDeviceRoute)
 		routes.GET("/:id", middlewares.Authenticate(jwtService), positionController.GetPositionByID)

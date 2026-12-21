@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -20,6 +21,7 @@ type DeviceController interface {
 	CreateDevice(ctx *gin.Context)
 	UpdateDevice(ctx *gin.Context)
 	ChangeStatus(ctx *gin.Context)
+	TransferToTenant(ctx *gin.Context)
 	GetAllDevices(ctx *gin.Context)
 	GetSimpleDevices(ctx *gin.Context)
 	GetDeviceByIMEI(ctx *gin.Context)
@@ -142,6 +144,38 @@ func (c *deviceController) ChangeStatus(ctx *gin.Context) {
 
 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_DELETE_DEVICE, nil)
 	ctx.JSON(http.StatusOK, res)
+}
+
+// TransferToTenant godoc
+// @Summary      Transfer a device to another tenant
+// @Description  Moves a device to another company; closes its active installation and clears its groups and alarm rules
+// @Tags         devices
+// @Accept       json
+// @Produce      json
+// @Param        id   path      string  true  "Device IMEI"
+// @Success      200  {object}  utils.Response
+// @Router       /api/devices/{id}/transfer [post]
+func (c *deviceController) TransferToTenant(ctx *gin.Context) {
+	var req dto.DeviceTransferRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil))
+		return
+	}
+
+	result, err := c.service.TransferToTenant(ctx.Request.Context(), ctx.Param("id"), req.TenantID)
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, dto.ErrDeviceNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, dto.ErrTransferSameTenant), errors.Is(err, dto.ErrTransferTenantNotFound):
+			status = http.StatusConflict
+		}
+		ctx.JSON(status, utils.BuildResponseFailed("No se pudo transferir el dispositivo", err.Error(), nil))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("Dispositivo transferido", result))
 }
 
 // GetAllDevices godoc
@@ -279,7 +313,7 @@ func (c *deviceController) GetDevicesPaginated(ctx *gin.Context) {
 	}
 
 	paginationResponse := pagination.CalculatePagination(filter.Pagination, total)
-	response := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS_GET_LIST_DEVICE, devices, paginationResponse)
+	response := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS_GET_LIST_DEVICE, utils.NonNil(devices), paginationResponse)
 	ctx.JSON(http.StatusOK, response)
 }
 
@@ -339,7 +373,7 @@ func (c *deviceController) BulkImportDevices(ctx *gin.Context) {
 
 	var res utils.Response
 	if result.TotalFailed > 0 {
-		res = utils.BuildResponseFailed(dto.MESSAGE_FAILED_BULK_IMPORT_DEVICE, 
+		res = utils.BuildResponseFailed(dto.MESSAGE_FAILED_BULK_IMPORT_DEVICE,
 			fmt.Sprintf("Algunos dispositivos no pudieron ser importados, revise el detalle (%d de %d con errores)", result.TotalFailed, result.TotalReceived), result)
 	} else {
 		res = utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_BULK_IMPORT_DEVICE, result)
@@ -407,4 +441,3 @@ func (c *deviceController) GetCategorizedDevices(ctx *gin.Context) {
 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_GET_LIST_DEVICE, result)
 	ctx.JSON(http.StatusOK, res)
 }
-

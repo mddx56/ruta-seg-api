@@ -33,13 +33,15 @@ const (
 )
 
 var (
-	ErrCreateDevice      = errors.New("fallo al crear dispositivo")
-	ErrGetDeviceById     = errors.New("fallo al obtener dispositivo por imei")
-	ErrUpdateDevice      = errors.New("fallo al actualizar dispositivo")
-	ErrDeviceNotFound    = errors.New("dispositivo no encontrado")
-	ErrDeleteDevice      = errors.New("fallo al eliminar dispositivo")
-	ErrIMEIAlreadyExists = errors.New("imei ya existe")
-	ErrGetListDevice     = errors.New("fallo al obtener lista de dispositivos")
+	ErrCreateDevice           = errors.New("fallo al crear dispositivo")
+	ErrGetDeviceById          = errors.New("fallo al obtener dispositivo por imei")
+	ErrUpdateDevice           = errors.New("fallo al actualizar dispositivo")
+	ErrDeviceNotFound         = errors.New("dispositivo no encontrado")
+	ErrTransferSameTenant     = errors.New("el dispositivo ya pertenece a esa empresa")
+	ErrTransferTenantNotFound = errors.New("la empresa destino no existe o está inactiva")
+	ErrDeleteDevice           = errors.New("fallo al eliminar dispositivo")
+	ErrIMEIAlreadyExists      = errors.New("imei ya existe")
+	ErrGetListDevice          = errors.New("fallo al obtener lista de dispositivos")
 )
 
 type (
@@ -82,6 +84,17 @@ type (
 		Groups        []GroupInfo                 `json:"groups,omitempty"`
 	}
 
+	DeviceTransferRequest struct {
+		TenantID uuid.UUID `json:"tenant_id" binding:"required"`
+	}
+
+	DeviceTransferResponse struct {
+		IMEI                string `json:"imei"`
+		FromTenant          string `json:"from_tenant"`
+		ToTenant            string `json:"to_tenant"`
+		ClosedInstallations int64  `json:"closed_installations"`
+	}
+
 	DeviceUpdateRequest struct {
 		IMEI            string  `json:"imei" binding:"required"` // PK reference
 		Model           *string `json:"model,omitempty"`
@@ -100,7 +113,8 @@ type (
 	}
 
 	DeviceSimpleResponse struct {
-		IMEI string `json:"imei"`
+		IMEI  string `json:"imei"`
+		Model string `json:"model,omitempty"`
 	}
 
 	DeviceInstallationItem struct {

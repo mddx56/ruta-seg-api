@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_subtype/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_subtype/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_subtype/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do"
@@ -22,10 +23,10 @@ func RegisterRoutes(router *gin.Engine, injector *do.Injector) {
 
 	group := router.Group("/api/vehicle-subtypes")
 	{
-		group.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), subtypeController.Create)
+		group.POST("", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebVehicleTypesCreate)), subtypeController.Create)
 		group.GET("", subtypeController.FindAll)
 		// Catálogo global: editarlo afecta a todos los tenants.
-		group.PUT("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), subtypeController.Update)
-		group.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), subtypeController.ChangeStatus)
+		group.PUT("/:id", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebVehicleTypesUpdate)), subtypeController.Update)
+		group.PATCH("/:id/status", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebVehicleTypesStatus)), subtypeController.ChangeStatus)
 	}
 }

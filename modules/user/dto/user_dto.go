@@ -62,17 +62,17 @@ type (
 	}
 
 	UserResponse struct {
-		ID         string  `json:"id"`
-		Name       string  `json:"name"`
-		Username   *string `json:"username"`
-		Email      string  `json:"email"`
-		TelpNumber string  `json:"telp_number"`
-		Role       string  `json:"role"`
-		RoleLiteral string `json:"role_literal"`
-		ImageUrl   string  `json:"image_url"`
-		IsVerified bool    `json:"is_verified"`
-		IsBlocked  bool    `json:"is_blocked"`
-		Status     bool    `json:"status"`
+		ID          string  `json:"id"`
+		Name        string  `json:"name"`
+		Username    *string `json:"username"`
+		Email       string  `json:"email"`
+		TelpNumber  string  `json:"telp_number"`
+		Role        string  `json:"role"`
+		RoleLiteral string  `json:"role_literal"`
+		ImageUrl    string  `json:"image_url"`
+		IsVerified  bool    `json:"is_verified"`
+		IsBlocked   bool    `json:"is_blocked"`
+		Status      bool    `json:"status"`
 	}
 	UserUpdateRequest struct {
 		Name       string `json:"name" form:"name" binding:"omitempty,min=2,max=100"`
@@ -99,13 +99,13 @@ type (
 	}
 
 	UserUpdateResponse struct {
-		ID         string `json:"id"`
-		Name       string `json:"name"`
-		TelpNumber string `json:"telp_number"`
-		Role       string `json:"role"`
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		TelpNumber  string `json:"telp_number"`
+		Role        string `json:"role"`
 		RoleLiteral string `json:"role_literal"`
-		Email      string `json:"email"`
-		IsVerified bool   `json:"is_verified"`
+		Email       string `json:"email"`
+		IsVerified  bool   `json:"is_verified"`
 	}
 
 	SendVerificationEmailRequest struct {
@@ -126,6 +126,8 @@ type (
 		Email    *string `json:"email" form:"email" binding:"omitempty"`
 		Username *string `json:"username" form:"username" binding:"omitempty"`
 		Password string  `json:"password" form:"password" binding:"required"`
+		// Client es la aplicación desde la que se entra: "web" (SPA) o "mobile" (app). Vacío equivale a "web".
+		Client string `json:"client" form:"client" binding:"omitempty"`
 	}
 
 	UserBlockRequest struct {
@@ -170,16 +172,16 @@ type (
 	}
 
 	UserListItemResponse struct {
-		ID          string `json:"id"`
-		Name        string `json:"name"`
-		Username    string `json:"username"`
-		Email       string `json:"email"`
-		TelpNumber  string `json:"telp_number"`
-		Role        string `json:"role"`
-		RoleLiteral string `json:"role_literal"`
-		ImageUrl    string `json:"image_url"`
-		IsVerified  bool   `json:"is_verified"`
-		IsBlocked   bool   `json:"is_blocked"`
+		ID          string    `json:"id"`
+		Name        string    `json:"name"`
+		Username    string    `json:"username"`
+		Email       string    `json:"email"`
+		TelpNumber  string    `json:"telp_number"`
+		Role        string    `json:"role"`
+		RoleLiteral string    `json:"role_literal"`
+		ImageUrl    string    `json:"image_url"`
+		IsVerified  bool      `json:"is_verified"`
+		IsBlocked   bool      `json:"is_blocked"`
 		CreatedAt   time.Time `json:"created_at"`
 		UpdatedAt   time.Time `json:"updated_at"`
 		Status      bool      `json:"status"`
@@ -202,4 +204,9 @@ func NormalizeOptionalUsername(username *string) *string {
 		return nil
 	}
 	return &trimmed
+}
+
+// NormalizeEmail deja el correo recortado y en minúsculas, que es como se guarda y se compara.
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }

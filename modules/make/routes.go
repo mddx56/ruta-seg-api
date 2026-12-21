@@ -3,6 +3,7 @@ package make
 import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	auth_service "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/make/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/make/repository"
@@ -25,11 +26,11 @@ func RegisterRoutes(router *gin.Engine, injector *do.Injector) {
 	// Define routes
 	makeGroup := router.Group("/api/makes")
 	{
-		makeGroup.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), makeController.Create)
+		makeGroup.POST("", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebMakesCreate)), makeController.Create)
 		makeGroup.GET("", makeController.FindAll)
 		makeGroup.GET("/:id", makeController.FindByID)
 		// Catálogo global: editarlo afecta a todos los tenants.
-		makeGroup.PUT("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), makeController.Update)
-		makeGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), makeController.ChangeStatus)
+		makeGroup.PUT("/:id", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebMakesUpdate)), makeController.Update)
+		makeGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebMakesStatus)), makeController.ChangeStatus)
 	}
 }

@@ -102,6 +102,7 @@ func (s *userService) GetUserByIdOrEmail(ctx context.Context, identifier string)
 
 func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) (dto.UserResponse, error) {
 	req.Username = dto.NormalizeOptionalUsername(req.Username)
+	req.Email = dto.NormalizeEmail(req.Email)
 	if req.Username != nil {
 		if _, usernameTaken, usernameErr := s.userRepository.CheckUsername(ctx, s.db, *req.Username); usernameErr != nil && usernameErr != gorm.ErrRecordNotFound {
 			return dto.UserResponse{}, usernameErr
@@ -215,6 +216,7 @@ func (s *userService) UpdateMe(ctx context.Context, userId string, req dto.UserM
 		}
 	}
 
+	req.Email = dto.NormalizeEmail(req.Email)
 	if req.Email != "" && req.Email != user.Email {
 		if existing, ok, err := s.userRepository.CheckEmail(ctx, s.db, req.Email); err == nil && ok {
 			if existing.ID != user.ID {

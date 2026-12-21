@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
@@ -38,15 +39,15 @@ func NewDeviceInstallationService(injector *do.Injector) (DeviceInstallationServ
 	}, nil
 }
 
-// ensureFree comprueba que ni el dispositivo ni el vehiculo tengan ya una instalacion activa.
-func (s *deviceInstallationService) ensureFree(ctx context.Context, imei string, vehicleID uuid.UUID) error {
-	if _, err := s.repo.FindActiveByIMEI(ctx, imei); err == nil {
+// ensureFree comprueba, con las filas ya bloqueadas, que ni el dispositivo ni el vehiculo tengan una instalacion activa.
+func ensureFree(tx repository.InstallationTx, imei string, vehicleID uuid.UUID) error {
+	if _, err := tx.FindActiveByIMEI(imei); err == nil {
 		return ErrDeviceAlreadyInstalled
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
 
-	if _, err := s.repo.FindActiveByVehicleID(ctx, vehicleID); err == nil {
+	if _, err := tx.FindActiveByVehicleID(vehicleID); err == nil {
 		return ErrVehicleHasDevice
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
@@ -67,50 +68,79 @@ func (s *deviceInstallationService) ensureInstaller(ctx context.Context, who act
 	return nil
 }
 
-// register guarda la instalacion y deja constancia de quien la hizo.
-func (s *deviceInstallationService) register(ctx context.Context, who actor.Actor, imei string, vehicleID uuid.UUID, reason *string) (dto.DeviceInstallationResponse, error) {
-	installation := entities.DeviceInstallation{
-		Imei:           imei,
-		VehicleID:      vehicleID,
-		UserCreationID: &who.UserID,
-		InstallReason:  reason,
-	}
-	if err := s.repo.Create(ctx, &installation); err != nil {
+// install registra la instalacion de forma atomica: bloquea dispositivo y vehiculo (siempre en ese orden),
+// valida que esten activos y libres, y guarda instalacion y auditoria en la misma transaccion.
+func (s *deviceInstallationService) install(ctx context.Context, who actor.Actor, imei string, vehicleID uuid.UUID, reason *string) (dto.DeviceInstallationResponse, error) {
+	var installation entities.DeviceInstallation
+	err := s.repo.Transaction(ctx, func(tx repository.InstallationTx) error {
+		device, err := tx.LockDevice(imei)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrDeviceNotRegistered
+			}
+			return err
+		}
+		if !device.Status {
+			return ErrDeviceInactive
+		}
+
+		vehicle, err := tx.LockVehicle(vehicleID)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrVehicleNotFound
+			}
+			return err
+		}
+		if !vehicle.Status {
+			return ErrVehicleInactive
+		}
+
+		if err := ensureFree(tx, device.IMEI, vehicle.ID); err != nil {
+			return err
+		}
+
+		installation = entities.DeviceInstallation{
+			Imei:           device.IMEI,
+			VehicleID:      vehicle.ID,
+			UserCreationID: &who.UserID,
+			InstallReason:  reason,
+		}
+		if err := tx.Create(&installation); err != nil {
+			return err
+		}
+		return s.log.RecordTx(ctx, tx.DB(), auditService.Entry{
+			Actor:    who,
+			Entity:   auditService.EntityInstallation,
+			EntityID: installation.InstallationID,
+			Action:   entities.AuditActionCreate,
+			After:    map[string]any{"imei": installation.Imei, "vehicle_id": vehicle.ID.String(), "install_reason": reason},
+		})
+	})
+	if err != nil {
+		s.logFailure(ctx, who, "instalación", err, "imei", imei, "vehicle_id", vehicleID.String())
 		return dto.DeviceInstallationResponse{}, err
 	}
-
-	s.log.Record(ctx, auditService.Entry{
-		Actor:    who,
-		Entity:   auditService.EntityInstallation,
-		EntityID: installation.InstallationID,
-		Action:   entities.AuditActionCreate,
-		After:    map[string]any{"imei": imei, "vehicle_id": vehicleID.String(), "install_reason": reason},
-	})
+	slog.InfoContext(ctx, "instalación creada", "installation_id", installation.InstallationID.String(), "imei", installation.Imei, "vehicle_id", vehicleID.String(), "user_id", who.UserID.String())
 	return s.mapToResponse(installation), nil
+}
+
+// logFailure deja en el log por qué no se pudo operar: warn si es una regla de negocio, error si es una falla inesperada.
+func (s *deviceInstallationService) logFailure(ctx context.Context, who actor.Actor, operation string, err error, attrs ...any) {
+	attrs = append(attrs, "user_id", who.UserID.String(), "reason", err.Error())
+	for _, known := range KnownErrors {
+		if errors.Is(err, known) {
+			slog.WarnContext(ctx, operation+" rechazada", attrs...)
+			return
+		}
+	}
+	slog.ErrorContext(ctx, operation+" falló", attrs...)
 }
 
 func (s *deviceInstallationService) Create(ctx context.Context, who actor.Actor, req dto.DeviceInstallationCreateRequest) (dto.DeviceInstallationResponse, error) {
 	if err := s.ensureInstaller(ctx, who); err != nil {
 		return dto.DeviceInstallationResponse{}, err
 	}
-
-	if _, err := s.repo.FindDeviceByIMEI(ctx, req.Imei); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return dto.DeviceInstallationResponse{}, ErrDeviceNotRegistered
-		}
-		return dto.DeviceInstallationResponse{}, err
-	}
-	if _, err := s.repo.FindVehicleByID(ctx, req.VehicleID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return dto.DeviceInstallationResponse{}, ErrVehicleNotFound
-		}
-		return dto.DeviceInstallationResponse{}, err
-	}
-	if err := s.ensureFree(ctx, req.Imei, req.VehicleID); err != nil {
-		return dto.DeviceInstallationResponse{}, err
-	}
-
-	return s.register(ctx, who, req.Imei, req.VehicleID, req.InstallReason)
+	return s.install(ctx, who, req.Imei, req.VehicleID, req.InstallReason)
 }
 
 // QuickCreate permite crear una instalacion usando solo IMEI del dispositivo y chasis del vehiculo.
@@ -120,21 +150,11 @@ func (s *deviceInstallationService) QuickCreate(ctx context.Context, who actor.A
 		return dto.DeviceInstallationResponse{}, err
 	}
 
-	device, err := s.repo.FindDeviceByIMEI(ctx, req.Imei)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return dto.DeviceInstallationResponse{}, ErrDeviceNotRegistered
-		}
-		return dto.DeviceInstallationResponse{}, err
-	}
 	vehicle, err := s.repo.FindVehicleByChassis(ctx, req.Chassis)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return dto.DeviceInstallationResponse{}, ErrVehicleNotFound
 		}
-		return dto.DeviceInstallationResponse{}, err
-	}
-	if err := s.ensureFree(ctx, device.IMEI, vehicle.ID); err != nil {
 		return dto.DeviceInstallationResponse{}, err
 	}
 
@@ -143,7 +163,7 @@ func (s *deviceInstallationService) QuickCreate(ctx context.Context, who actor.A
 		defaultReason := "Instalación rápida desde app móvil"
 		reason = &defaultReason
 	}
-	return s.register(ctx, who, device.IMEI, vehicle.ID, reason)
+	return s.install(ctx, who, req.Imei, vehicle.ID, reason)
 }
 
 func (s *deviceInstallationService) GetAll(ctx context.Context) ([]dto.DeviceInstallationResponse, error) {
@@ -265,32 +285,40 @@ func (s *deviceInstallationService) GetByVehicleID(ctx context.Context, vehicleI
 }
 
 func (s *deviceInstallationService) Uninstall(ctx context.Context, who actor.Actor, installationID uuid.UUID, req dto.DeviceInstallationUninstallRequest) (dto.DeviceInstallationResponse, error) {
-	installation, err := s.repo.FindByID(ctx, installationID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return dto.DeviceInstallationResponse{}, ErrInstallationNotFound
-		}
-		return dto.DeviceInstallationResponse{}, err
-	}
-	if installation.RemovedAt != nil {
-		return dto.DeviceInstallationResponse{}, ErrAlreadyUninstalled
-	}
-
+	var installation *entities.DeviceInstallation
 	now := time.Now()
-	installation.RemovedAt = &now
-	installation.RemovalReason = req.RemovalReason
-	if err := s.repo.Update(ctx, installation); err != nil {
+	err := s.repo.Transaction(ctx, func(tx repository.InstallationTx) error {
+		found, err := tx.LockInstallation(installationID)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrInstallationNotFound
+			}
+			return err
+		}
+		if found.RemovedAt != nil {
+			return ErrAlreadyUninstalled
+		}
+		if err := tx.MarkRemoved(found.InstallationID, now, req.RemovalReason); err != nil {
+			return err
+		}
+		found.RemovedAt = &now
+		found.RemovalReason = req.RemovalReason
+		installation = found
+
+		return s.log.RecordTx(ctx, tx.DB(), auditService.Entry{
+			Actor:    who,
+			Entity:   auditService.EntityInstallation,
+			EntityID: found.InstallationID,
+			Action:   entities.AuditActionUpdate,
+			Before:   map[string]any{"removed_at": nil},
+			After:    map[string]any{"removed_at": now, "removal_reason": req.RemovalReason},
+		})
+	})
+	if err != nil {
+		s.logFailure(ctx, who, "desinstalación", err, "installation_id", installationID.String())
 		return dto.DeviceInstallationResponse{}, err
 	}
-
-	s.log.Record(ctx, auditService.Entry{
-		Actor:    who,
-		Entity:   auditService.EntityInstallation,
-		EntityID: installation.InstallationID,
-		Action:   entities.AuditActionUpdate,
-		Before:   map[string]any{"removed_at": nil},
-		After:    map[string]any{"removed_at": now, "removal_reason": req.RemovalReason},
-	})
+	slog.InfoContext(ctx, "dispositivo desinstalado", "installation_id", installation.InstallationID.String(), "imei", installation.Imei, "vehicle_id", installation.VehicleID.String(), "user_id", who.UserID.String())
 	return s.mapToResponse(*installation), nil
 }
 

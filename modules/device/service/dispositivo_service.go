@@ -21,6 +21,7 @@ type DeviceService interface {
 	Create(ctx context.Context, req dto.DeviceCreateRequest) (dto.DeviceResponse, error)
 	Update(ctx context.Context, req dto.DeviceUpdateRequest) (dto.DeviceResponse, error)
 	ChangeStatus(ctx context.Context, imei string) error
+	TransferToTenant(ctx context.Context, imei string, targetTenantID uuid.UUID) (dto.DeviceTransferResponse, error)
 	FindAll(ctx context.Context) ([]dto.DeviceResponse, error)
 	GetSimple(ctx context.Context, available bool) ([]dto.DeviceSimpleResponse, error)
 	FindByIMEI(ctx context.Context, imei string) (dto.DeviceResponse, error)
@@ -185,7 +186,8 @@ func (s *deviceService) GetSimple(ctx context.Context, available bool) ([]dto.De
 	responses := make([]dto.DeviceSimpleResponse, 0)
 	for _, device := range devices {
 		responses = append(responses, dto.DeviceSimpleResponse{
-			IMEI: device.IMEI,
+			IMEI:  device.IMEI,
+			Model: device.Model,
 		})
 	}
 
@@ -638,4 +640,18 @@ func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string
 	}
 
 	return result, nil
+}
+
+func (s *deviceService) TransferToTenant(ctx context.Context, imei string, targetTenantID uuid.UUID) (dto.DeviceTransferResponse, error) {
+	result, err := s.repo.TransferToTenant(ctx, imei, targetTenantID)
+	if err != nil {
+		return dto.DeviceTransferResponse{}, err
+	}
+	log.Printf("[device-transfer] IMEI %s: %s -> %s (instalaciones cerradas: %d)", imei, result.FromTenant, result.ToTenant, result.ClosedInstallations)
+	return dto.DeviceTransferResponse{
+		IMEI:                imei,
+		FromTenant:          result.FromTenant,
+		ToTenant:            result.ToTenant,
+		ClosedInstallations: result.ClosedInstallations,
+	}, nil
 }

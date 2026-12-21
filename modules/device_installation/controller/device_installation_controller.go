@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/dto"
@@ -11,6 +13,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/Caknoooo/go-pagination"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/samber/do"
 	"gorm.io/gorm"
@@ -42,8 +45,24 @@ func NewDeviceInstallationController(injector *do.Injector) (DeviceInstallationC
 }
 
 
+// respondFailure usa el status pedido solo para errores de negocio o de validación; cualquier otro es una falla del servidor.
 func respondFailure(ctx *gin.Context, status int, message string, err error) {
+	if !isClientError(err) {
+		slog.ErrorContext(ctx.Request.Context(), message, "method", ctx.Request.Method, "route", ctx.FullPath(), "error", err.Error())
+		ctx.JSON(http.StatusInternalServerError, utils.BuildResponseFailed(message, utils.GenericErrorMessage, nil))
+		return
+	}
 	ctx.JSON(status, utils.BuildResponseFailed(message, utils.FriendlyError(err, service.KnownErrors), nil))
+}
+
+func isClientError(err error) bool {
+	for _, known := range service.KnownErrors {
+		if errors.Is(err, known) {
+			return true
+		}
+	}
+	var validationErrors validator.ValidationErrors
+	return errors.As(err, &validationErrors)
 }
 
 func respondBindingFailure(ctx *gin.Context, err error) {
@@ -178,7 +197,7 @@ func (c *deviceInstallationController) GetAllInstallations(ctx *gin.Context) {
 	query.Enrich(installations)
 
 	paginationResponse := pagination.CalculatePagination(filter.Pagination, total)
-	ctx.JSON(http.StatusOK, pagination.NewPaginatedResponse(http.StatusOK, "Instalaciones obtenidas", installations, paginationResponse))
+	ctx.JSON(http.StatusOK, pagination.NewPaginatedResponse(http.StatusOK, "Instalaciones obtenidas", utils.NonNil(installations), paginationResponse))
 }
 
 // GetInstallationsByIMEI godoc

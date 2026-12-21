@@ -2,17 +2,19 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/google/uuid"
 	"github.com/samber/do"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type DeviceInstallationRepository interface {
-	Create(ctx context.Context, di *entities.DeviceInstallation) error
-	Update(ctx context.Context, di *entities.DeviceInstallation) error
+	// Transaction ejecuta fn atómicamente; si devuelve error, se revierte todo.
+	Transaction(ctx context.Context, fn func(tx InstallationTx) error) error
 	FindAll(ctx context.Context) ([]entities.DeviceInstallation, error)
 	FindByIMEI(ctx context.Context, imei string) ([]entities.DeviceInstallation, error)
 	FindByVehicleID(ctx context.Context, vehicleID uuid.UUID) ([]entities.DeviceInstallation, error)
@@ -29,6 +31,18 @@ type DeviceInstallationRepository interface {
 	FindHistory(ctx context.Context, imei string, vehicleID *uuid.UUID) ([]entities.DeviceInstallation, error)
 }
 
+// InstallationTx son las operaciones que deben ocurrir juntas y con filas bloqueadas al instalar o desinstalar.
+type InstallationTx interface {
+	DB() *gorm.DB
+	LockDevice(imei string) (*entities.Device, error)
+	LockVehicle(id uuid.UUID) (*entities.Vehicle, error)
+	LockInstallation(id uuid.UUID) (*entities.DeviceInstallation, error)
+	FindActiveByIMEI(imei string) (*entities.DeviceInstallation, error)
+	FindActiveByVehicleID(vehicleID uuid.UUID) (*entities.DeviceInstallation, error)
+	Create(di *entities.DeviceInstallation) error
+	MarkRemoved(id uuid.UUID, removedAt time.Time, reason *string) error
+}
+
 const maxHistoryRows = 200
 
 type deviceInstallationRepository struct {
@@ -40,12 +54,80 @@ func NewDeviceInstallationRepository(injector *do.Injector) (DeviceInstallationR
 	return &deviceInstallationRepository{db: db}, nil
 }
 
-func (r *deviceInstallationRepository) Create(ctx context.Context, di *entities.DeviceInstallation) error {
-	return r.db.WithContext(ctx).Create(di).Error
+func (r *deviceInstallationRepository) Transaction(ctx context.Context, fn func(tx InstallationTx) error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(&installationTx{db: tx})
+	})
 }
 
-func (r *deviceInstallationRepository) Update(ctx context.Context, di *entities.DeviceInstallation) error {
-	return r.db.WithContext(ctx).Save(di).Error
+type installationTx struct {
+	db *gorm.DB
+}
+
+var forUpdate = clause.Locking{Strength: "UPDATE"}
+
+func (t *installationTx) DB() *gorm.DB { return t.db }
+
+func (t *installationTx) LockDevice(imei string) (*entities.Device, error) {
+	var device entities.Device
+	if err := t.db.Clauses(forUpdate).Where("imei = ?", imei).First(&device).Error; err != nil {
+		return nil, err
+	}
+	return &device, nil
+}
+
+func (t *installationTx) LockVehicle(id uuid.UUID) (*entities.Vehicle, error) {
+	var vehicle entities.Vehicle
+	if err := t.db.Clauses(forUpdate).Where("id = ?", id).First(&vehicle).Error; err != nil {
+		return nil, err
+	}
+	return &vehicle, nil
+}
+
+func (t *installationTx) LockInstallation(id uuid.UUID) (*entities.DeviceInstallation, error) {
+	var installation entities.DeviceInstallation
+	err := t.db.Clauses(forUpdate).
+		Where("installation_id = ?", id).
+		Preload("Device").
+		Preload("Vehicle").
+		First(&installation).Error
+	if err != nil {
+		return nil, err
+	}
+	return &installation, nil
+}
+
+func (t *installationTx) FindActiveByIMEI(imei string) (*entities.DeviceInstallation, error) {
+	var installation entities.DeviceInstallation
+	if err := t.db.Scopes(entities.ActiveInstallation).Where("imei = ?", imei).First(&installation).Error; err != nil {
+		return nil, err
+	}
+	return &installation, nil
+}
+
+func (t *installationTx) FindActiveByVehicleID(vehicleID uuid.UUID) (*entities.DeviceInstallation, error) {
+	var installation entities.DeviceInstallation
+	if err := t.db.Scopes(entities.ActiveInstallation).Where("vehicle_id = ?", vehicleID).First(&installation).Error; err != nil {
+		return nil, err
+	}
+	return &installation, nil
+}
+
+func (t *installationTx) Create(di *entities.DeviceInstallation) error {
+	return t.db.Create(di).Error
+}
+
+func (t *installationTx) MarkRemoved(id uuid.UUID, removedAt time.Time, reason *string) error {
+	result := t.db.Model(&entities.DeviceInstallation{}).
+		Where("installation_id = ?", id).
+		Updates(map[string]any{"removed_at": removedAt, "removal_reason": reason})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 func (r *deviceInstallationRepository) FindAll(ctx context.Context) ([]entities.DeviceInstallation, error) {
@@ -78,7 +160,8 @@ func (r *deviceInstallationRepository) FindByVehicleID(ctx context.Context, vehi
 func (r *deviceInstallationRepository) FindActiveByIMEI(ctx context.Context, imei string) (*entities.DeviceInstallation, error) {
 	var installation entities.DeviceInstallation
 	err := r.db.WithContext(ctx).
-		Where("imei = ? AND removed_at IS NULL AND status = true", imei).
+		Scopes(entities.ActiveInstallation).
+		Where("imei = ?", imei).
 		Preload("Vehicle").
 		First(&installation).Error
 	if err != nil {
@@ -90,7 +173,8 @@ func (r *deviceInstallationRepository) FindActiveByIMEI(ctx context.Context, ime
 func (r *deviceInstallationRepository) FindActiveByVehicleID(ctx context.Context, vehicleID uuid.UUID) (*entities.DeviceInstallation, error) {
 	var installation entities.DeviceInstallation
 	err := r.db.WithContext(ctx).
-		Where("vehicle_id = ? AND removed_at IS NULL AND status = true", vehicleID).
+		Scopes(entities.ActiveInstallation).
+		Where("vehicle_id = ?", vehicleID).
 		Preload("Device").
 		First(&installation).Error
 	if err != nil {
@@ -117,8 +201,7 @@ func (r *deviceInstallationRepository) FindAllByUserID(ctx context.Context, user
 	err := r.db.WithContext(ctx).
 		Joins("JOIN vehicles ON vehicles.id = device_installations.vehicle_id").
 		Where("vehicles.user_id = ?", userID).
-		Where("device_installations.status = ?", true).
-		Where("device_installations.removed_at IS NULL").
+		Scopes(entities.ActiveInstallation).
 		Preload("Device").
 		Preload("Vehicle").
 		Preload("Vehicle.User").
@@ -133,8 +216,7 @@ func (r *deviceInstallationRepository) FindAllByCreatorUserID(ctx context.Contex
 	var installations []entities.DeviceInstallation
 	err := r.db.WithContext(ctx).
 		Where("user_creation_id = ?", userID).
-		Where("device_installations.status = ?", true).
-		Where("device_installations.removed_at IS NULL").
+		Scopes(entities.ActiveInstallation).
 		Order("installed_at desc").
 		Preload("Device").
 		Preload("Vehicle").

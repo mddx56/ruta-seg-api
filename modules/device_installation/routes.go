@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/repository"
 	diService "github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do"
@@ -20,17 +21,16 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	jwtService := do.MustInvokeNamed[service.JWTService](injector, constants.JWTService)
 
 	authenticated := middlewares.Authenticate(jwtService)
-	staff := middlewares.AuthorizeInstallerOrAdmin(jwtService)
 
 	routes := server.Group("/api/device-installations")
 	{
-		routes.POST("", authenticated, staff, diController.CreateInstallation)
-		routes.POST("/quick", authenticated, staff, diController.QuickCreateInstallation)
+		routes.POST("", authenticated, authz.Require(authz.Web(authz.WebInstallationsCreate)), diController.CreateInstallation)
+		routes.POST("/quick", authenticated, authz.Require(authz.Web(authz.WebInstallationsQuickCreate)), diController.QuickCreateInstallation)
 		routes.GET("/mine", authenticated, diController.GetMyInstallations)
-		routes.GET("", authenticated, staff, diController.GetAllInstallations)
-		routes.GET("/history", authenticated, staff, diController.GetHistory)
-		routes.GET("/device", authenticated, staff, diController.GetInstallationsByIMEI)
-		routes.GET("/vehicle", authenticated, staff, diController.GetInstallationsByVehicleID)
-		routes.PUT("/:id/uninstall", authenticated, staff, diController.UninstallInstallation)
+		routes.GET("", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetAllInstallations)
+		routes.GET("/history", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetHistory)
+		routes.GET("/device", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetInstallationsByIMEI)
+		routes.GET("/vehicle", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetInstallationsByVehicleID)
+		routes.PUT("/:id/uninstall", authenticated, authz.Require(authz.Web(authz.WebInstallationsUninstall)), diController.UninstallInstallation)
 	}
 }

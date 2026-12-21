@@ -3,6 +3,7 @@ package vehicletype
 import (
 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
 	auth_service "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_type/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_type/repository"
@@ -25,11 +26,14 @@ func RegisterRoutes(router *gin.Engine, injector *do.Injector) {
 	// Define routes
 	vehicleTypeGroup := router.Group("/api/vehicle-types")
 	{
-		vehicleTypeGroup.POST("", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), vehicleTypeController.Create)
+		vehicleTypeGroup.POST("", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebVehicleTypesCreate)), vehicleTypeController.Create)
 		vehicleTypeGroup.GET("", vehicleTypeController.FindAll)
 		vehicleTypeGroup.GET("/:id", vehicleTypeController.FindByID)
 		// Catálogo global: editarlo afecta a todos los tenants.
-		vehicleTypeGroup.PUT("/:id", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), vehicleTypeController.Update)
-		vehicleTypeGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService), vehicleTypeController.ChangeStatus)
+		vehicleTypeGroup.PUT("/:id", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebVehicleTypesUpdate)), vehicleTypeController.Update)
+		vehicleTypeGroup.PATCH("/:id/status", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebVehicleTypesStatus)), vehicleTypeController.ChangeStatus)
 	}
+
+	// Lectura para la app móvil y el SPA: exige token, sin permiso de administración.
+	router.GET("/api/catalog/vehicle-types", middlewares.Authenticate(jwtService), vehicleTypeController.FindAll)
 }

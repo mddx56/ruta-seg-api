@@ -131,7 +131,7 @@ func (c *groupController) FindAll(ctx *gin.Context) {
 	}
 
 	paginationResponse := pagination.CalculatePagination(filter.Pagination, total)
-	res := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS_GET_GROUPS, groups, paginationResponse)
+	res := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS_GET_GROUPS, utils.NonNil(groups), paginationResponse)
 	ctx.JSON(http.StatusOK, res)
 }
 

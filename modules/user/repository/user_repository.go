@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 	"gorm.io/gorm"
@@ -65,7 +66,7 @@ func (r *userRepository) GetUserByEmail(ctx context.Context, tx *gorm.DB, email 
 	}
 
 	var user entities.User
-	if err := tx.WithContext(ctx).Where("email = ? AND status = ?", email, true).Take(&user).Error; err != nil {
+	if err := tx.WithContext(ctx).Where("LOWER(email) = LOWER(?) AND status = ?", normalizeIdentifier(email), true).Take(&user).Error; err != nil {
 		return entities.User{}, err
 	}
 
@@ -78,7 +79,7 @@ func (r *userRepository) GetUserByUsernameOrEmail(ctx context.Context, tx *gorm.
 	}
 
 	var user entities.User
-	if err := tx.WithContext(ctx).Where("(email = ? OR username = ?)", usernameOrEmail, usernameOrEmail).Take(&user).Error; err != nil {
+	if err := tx.WithContext(ctx).Where("(LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?))", normalizeIdentifier(usernameOrEmail), normalizeIdentifier(usernameOrEmail)).Take(&user).Error; err != nil {
 		return entities.User{}, err
 	}
 
@@ -91,7 +92,7 @@ func (r *userRepository) CheckEmail(ctx context.Context, tx *gorm.DB, email stri
 	}
 
 	var user entities.User
-	if err := tx.WithContext(ctx).Where("email = ? AND status = ?", email, true).Take(&user).Error; err != nil {
+	if err := tx.WithContext(ctx).Where("LOWER(email) = LOWER(?) AND status = ?", normalizeIdentifier(email), true).Take(&user).Error; err != nil {
 		return entities.User{}, false, err
 	}
 
@@ -104,7 +105,7 @@ func (r *userRepository) CheckUsername(ctx context.Context, tx *gorm.DB, usernam
 	}
 
 	var user entities.User
-	if err := tx.WithContext(ctx).Where("username = ? AND status = ?", username, true).Take(&user).Error; err != nil {
+	if err := tx.WithContext(ctx).Where("LOWER(username) = LOWER(?) AND status = ?", normalizeIdentifier(username), true).Take(&user).Error; err != nil {
 		return entities.User{}, false, err
 	}
 
@@ -173,4 +174,9 @@ func (r *userRepository) UpdateGoogleID(ctx context.Context, tx *gorm.DB, userID
 	}
 
 	return tx.WithContext(ctx).Model(&entities.User{}).Where("id = ?", userID).Update("google_id", googleID).Error
+}
+
+// normalizeIdentifier recorta los espacios; la comparación sin distinguir mayúsculas la hace LOWER() en la consulta.
+func normalizeIdentifier(value string) string {
+	return strings.TrimSpace(value)
 }

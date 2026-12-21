@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/device/repository"
 	deviceService "github.com/Caknoooo/go-gin-clean-starter/modules/device/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do"
@@ -23,19 +24,21 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	{
 		routes.POST("", middlewares.Authenticate(jwtService), deviceController.CreateDevice)
 		routes.PUT("", middlewares.Authenticate(jwtService), deviceController.UpdateDevice)
-		routes.GET("", deviceController.GetAllDevices)            // Sin autenticación
+		routes.GET("", deviceController.GetAllDevices) // Sin autenticación
 		routes.GET("/categories", middlewares.Authenticate(jwtService), deviceController.GetCategorizedDevices)
 		routes.GET("/list", deviceController.GetDevicesPaginated) // Nuevo endpoint paginado
 		routes.GET("/simple", middlewares.Authenticate(jwtService), deviceController.GetSimpleDevices)
 		routes.GET("/:id/full", middlewares.Authenticate(jwtService), deviceController.GetDeviceFullByIMEI)
 		routes.GET("/:id", middlewares.Authenticate(jwtService), deviceController.GetDeviceByIMEI)
-		routes.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), deviceController.ChangeStatus)
+		routes.PATCH("/:id/status", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebDevicesStatus)), deviceController.ChangeStatus)
+
+		routes.POST("/:id/transfer", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebTenantsTransferDevice)), deviceController.TransferToTenant)
 
 		// Export
-		routes.GET("/export", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), deviceController.ExportDevices)
+		routes.GET("/export", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebDevicesExport)), deviceController.ExportDevices)
 
 		// Bulk import
-		routes.POST("/bulk/validate", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), deviceController.BulkValidateDevices)
-		routes.POST("/bulk/import", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), deviceController.BulkImportDevices)
+		routes.POST("/bulk/validate", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebDevicesImport)), deviceController.BulkValidateDevices)
+		routes.POST("/bulk/import", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebDevicesImport)), deviceController.BulkImportDevices)
 	}
 }

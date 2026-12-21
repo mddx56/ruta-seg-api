@@ -236,7 +236,7 @@ func (c *vehicleController) FindAll(ctx *gin.Context) {
 	}
 
 	paginationResponse := pagination.CalculatePagination(filter.Pagination, total)
-	res := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS, responses, paginationResponse)
+	res := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS, utils.NonNil(responses), paginationResponse)
 	ctx.JSON(http.StatusOK, res)
 }
 

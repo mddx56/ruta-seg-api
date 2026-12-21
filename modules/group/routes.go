@@ -6,6 +6,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/group/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/group/repository"
 	groupService "github.com/Caknoooo/go-gin-clean-starter/modules/group/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do"
@@ -25,7 +26,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 		routes.PUT("", middlewares.Authenticate(jwtService), groupController.Update)
 		routes.GET("", middlewares.Authenticate(jwtService), groupController.FindAll)
 		routes.GET("/user/:user_id", middlewares.Authenticate(jwtService), groupController.FindAllByUserID)
-		routes.PATCH("/:id/status", middlewares.Authenticate(jwtService), middlewares.AuthorizeInstallerOrAdmin(jwtService), groupController.ChangeStatus)
+		routes.PATCH("/:id/status", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebDevicesStatus)), groupController.ChangeStatus)
 		routes.POST("/assign", middlewares.Authenticate(jwtService), groupController.AssignDevice)
 		routes.POST("/remove", middlewares.Authenticate(jwtService), groupController.RemoveDevice)
 	}

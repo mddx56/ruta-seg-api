@@ -5,6 +5,7 @@ import (
 	authService "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/backup/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/backup/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do"
@@ -19,9 +20,9 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	backupRoutes := server.Group("/api/backup")
 	{
-		// El backup es de toda la base (todos los tenants): solo super_admin.
+		// El backup es de toda la base (todos los tenants): permiso de plataforma.
 		backupRoutes.Use(middlewares.Authenticate(jwtService))
-		backupRoutes.Use(middlewares.AuthorizeSuperAdmin(jwtService))
+		backupRoutes.Use(authz.Require(authz.Web(authz.WebBackupRun)))
 
 		// Unified Backup Endpoint
 		// Use query param ?type=schema for schema backup, defaults to full backup

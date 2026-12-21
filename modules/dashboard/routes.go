@@ -5,6 +5,7 @@ import (
 	authService "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dashboard/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/dashboard/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do"
@@ -25,9 +26,8 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	dashboardRoutes := server.Group("/api/dashboard")
 	{
-		// Protected routes - Admin only
 		dashboardRoutes.Use(middlewares.Authenticate(jwtService))
-		dashboardRoutes.Use(middlewares.AuthorizeAdmin(jwtService))
+		dashboardRoutes.Use(authz.Require(authz.Web(authz.WebDashboardView)))
 
 		dashboardRoutes.GET("/stats", dashboardController.GetStats)
 		dashboardRoutes.GET("/activity", dashboardController.GetActivity)

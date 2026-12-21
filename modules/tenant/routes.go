@@ -5,6 +5,7 @@ import (
 	auth_service "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/tenant/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do"
@@ -24,11 +25,11 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 
 	server.GET("/api/tenant/public", tenantController.GetPublic)
 
-	tenantRoutes := server.Group("/api/tenants", middlewares.Authenticate(jwtService), middlewares.AuthorizeSuperAdmin(jwtService))
+	tenantRoutes := server.Group("/api/tenants", middlewares.Authenticate(jwtService))
 	{
-		tenantRoutes.GET("", tenantController.List)
-		tenantRoutes.POST("", tenantController.Create)
-		tenantRoutes.PUT("/:id", tenantController.Update)
-		tenantRoutes.PATCH("/:id/status", tenantController.ChangeStatus)
+		tenantRoutes.GET("", authz.Require(authz.Web(authz.WebTenantsView)), tenantController.List)
+		tenantRoutes.POST("", authz.Require(authz.Web(authz.WebTenantsCreate)), tenantController.Create)
+		tenantRoutes.PUT("/:id", authz.Require(authz.Web(authz.WebTenantsUpdate)), tenantController.Update)
+		tenantRoutes.PATCH("/:id/status", authz.Require(authz.Web(authz.WebTenantsStatus)), tenantController.ChangeStatus)
 	}
 }
