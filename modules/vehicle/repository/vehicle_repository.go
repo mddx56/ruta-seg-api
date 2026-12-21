@@ -111,6 +111,7 @@ func (r *vehicleRepository) FindByUserID(ctx context.Context, userID uuid.UUID) 
 		Preload("User").
 		Preload("Model").
 		Preload("Model.Make").
+		Preload("Model.VehicleType").
 		Preload("Installations", "removed_at IS NULL AND status = ?", true).
 		Preload("Installations.Device").
 		Where("user_id = ? AND status = ?", userID, true).
