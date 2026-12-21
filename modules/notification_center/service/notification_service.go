@@ -12,6 +12,7 @@ import (
 	"github.com/Caknoooo/go-gin-clean-starter/modules/notification_center/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/notification_center/repository"
 	tenantService "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	providerWS "github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
 	"github.com/google/uuid"
 	"github.com/samber/do"
@@ -289,7 +290,11 @@ func (s *notificationService) NotifyDeviceEvent(ctx context.Context, input dto.D
 	if err != nil {
 		return dto.NotifyResult{}, err
 	}
-	title, message := deviceEventText(notificationType, vehicle.Label(), input.Data)
+	occurredAt := input.OccurredAt
+	if occurredAt.IsZero() {
+		occurredAt = time.Now()
+	}
+	title, message := deviceEventText(notificationType, vehicle.Label(), input.Data, occurredAt)
 
 	data := make(map[string]string, len(input.Data)+2)
 	for key, value := range input.Data {
@@ -311,12 +316,14 @@ func (s *notificationService) NotifyDeviceEvent(ctx context.Context, input dto.D
 }
 
 // deviceEventText: los textos conocidos replican los que mandaba motos-socket; un tipo nuevo usa su nombre.
-func deviceEventText(notificationType entities.NotificationType, vehicleLabel string, data map[string]string) (string, string) {
+func deviceEventText(notificationType entities.NotificationType, vehicleLabel string, data map[string]string, occurredAt time.Time) (string, string) {
 	switch notificationType.Code {
 	case entities.NotificationLowInternalBattery:
 		return "🔋 Batería interna baja", fmt.Sprintf("%s reporta batería interna en %s%%.", vehicleLabel, data["battery_pct"])
 	case entities.NotificationPowerDisconnected:
 		return "🚨 Batería desconectada", fmt.Sprintf("%s reporta la corriente desconectada.", vehicleLabel)
+	case entities.NotificationIgnitionOn:
+		return "Vehículo encendido", fmt.Sprintf("%s fue encendido a las %s.", vehicleLabel, occurredAt.In(utils.BoliviaLocation).Format("15:04"))
 	case entities.NotificationMovingWhileOff:
 		return "⚠️ Movimiento con el vehículo apagado", fmt.Sprintf("%s se está moviendo con el motor apagado.", vehicleLabel)
 	case entities.NotificationSpeedExceeded:

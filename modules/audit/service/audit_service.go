@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
@@ -34,6 +35,8 @@ type Entry struct {
 
 type ChangeLogService interface {
 	Record(ctx context.Context, entry Entry)
+	// RecordTx guarda el registro dentro de la transacción de quien llama y devuelve el error: si falla, esa operación debe revertirse.
+	RecordTx(ctx context.Context, tx *gorm.DB, entry Entry) error
 	History(ctx context.Context, entity string, entityID uuid.UUID, limit int) ([]entities.AuditLog, error)
 	// LatestByEntities devuelve, por cada id, el registro más reciente de esa acción.
 	LatestByEntities(ctx context.Context, entity string, entityIDs []string, action entities.AuditAction) (map[string]entities.AuditLog, error)
@@ -47,8 +50,7 @@ func NewChangeLogService(injector *do.Injector) (ChangeLogService, error) {
 	return &auditService{db: do.MustInvokeNamed[*gorm.DB](injector, constants.DB)}, nil
 }
 
-// Record nunca falla hacia quien llama: un problema de auditoría no debe tumbar la operación, pero se loguea.
-func (s *auditService) Record(ctx context.Context, entry Entry) {
+func (s *auditService) newRecord(ctx context.Context, entry Entry) entities.AuditLog {
 	record := entities.AuditLog{
 		ActorID:   entry.Actor.ID(),
 		ActorRole: entry.Actor.Role,
@@ -62,9 +64,23 @@ func (s *auditService) Record(ctx context.Context, entry Entry) {
 		id := uuid.UUID(tenantID)
 		record.TenantID = &id
 	}
+	return record
+}
+
+// Record nunca falla hacia quien llama: un problema de auditoría no debe tumbar la operación, pero se loguea.
+func (s *auditService) Record(ctx context.Context, entry Entry) {
+	record := s.newRecord(ctx, entry)
 	if err := s.db.WithContext(ctx).Create(&record).Error; err != nil {
 		log.Printf("[audit] no se pudo registrar %s %s de %s: %v", entry.Action, entry.EntityID, entry.Entity, err)
 	}
+}
+
+func (s *auditService) RecordTx(ctx context.Context, tx *gorm.DB, entry Entry) error {
+	record := s.newRecord(ctx, entry)
+	if err := tx.Create(&record).Error; err != nil {
+		return fmt.Errorf("auditoría de %s %s de %s: %w", entry.Action, entry.EntityID, entry.Entity, err)
+	}
+	return nil
 }
 
 func (s *auditService) History(ctx context.Context, entity string, entityID uuid.UUID, limit int) ([]entities.AuditLog, error) {

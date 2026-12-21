@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type DeviceInstallation struct {
@@ -39,4 +40,9 @@ type DeviceInstallation struct {
 
 func (DeviceInstallation) TableName() string {
 	return "device_installations"
+}
+
+// ActiveInstallation es el único criterio de "instalación vigente": no retirada y con status activo.
+func ActiveInstallation(db *gorm.DB) *gorm.DB {
+	return db.Where("device_installations.removed_at IS NULL AND device_installations.status = ?", true)
 }

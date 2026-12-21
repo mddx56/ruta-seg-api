@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 
 	"github.com/Caknoooo/go-gin-clean-starter/config"
@@ -18,11 +19,13 @@ import (
 	userController "github.com/Caknoooo/go-gin-clean-starter/modules/user/controller"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/repository"
 	userService "github.com/Caknoooo/go-gin-clean-starter/modules/user/service"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/fcm"
 	"github.com/Caknoooo/go-gin-clean-starter/providers/devicestate"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/Caknoooo/go-gin-clean-starter/providers/websocket"
+	"github.com/redis/go-redis/v9"
 	"github.com/samber/do"
 	"gorm.io/gorm"
 )
@@ -51,10 +54,19 @@ func RegisterDependencies(injector *do.Injector) {
 	})
 
 	db := do.MustInvokeNamed[*gorm.DB](injector, constants.DB)
-	jwtService := do.MustInvokeNamed[authService.JWTService](injector, constants.JWTService)
+	jwtService :=do.MustInvokeNamed[authService.JWTService](injector, constants.JWTService)
 
 	userRepository := repository.NewUserRepository(db)
 	redisService, _ := do.InvokeNamed[redisProvider.RedisService](injector, "Redis")
+	var redisClient *redis.Client
+	if redisService != nil {
+		redisClient = redisService.Client()
+	}
+	authorizer := authz.NewAuthorizer(db, redisClient)
+	if err := authorizer.RegisterInvalidation(db); err != nil {
+		log.Printf("authz: no se pudo registrar la invalidación de permisos: %v", err)
+	}
+	authz.SetDefault(authorizer)
 	refreshTokenRepository := authRepo.NewRefreshTokenCacheRepository(
 		authRepo.NewRefreshTokenRepository(db),
 		redisService,

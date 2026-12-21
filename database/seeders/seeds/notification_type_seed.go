@@ -12,6 +12,7 @@ import (
 func NotificationTypeSeeder(db *gorm.DB) error {
 	notificationTypes := []entities.NotificationType{
 		{Code: entities.NotificationPowerDisconnected, Name: "Batería desconectada", Level: entities.NotificationLevelCritical, DefaultEnabled: true},
+		{Code: entities.NotificationIgnitionOn, Name: "Movilidad encendida", Level: entities.NotificationLevelInfo, DefaultEnabled: false},
 		{Code: entities.NotificationLowInternalBattery, Name: "Batería interna menor al 20 %", Level: entities.NotificationLevelWarning, DefaultEnabled: true},
 		{Code: entities.NotificationMovingWhileOff, Name: "Vehículo en movimiento y apagado", Level: entities.NotificationLevelCritical, DefaultEnabled: true},
 		{Code: entities.NotificationSpeedExceeded, Name: "Exceso de velocidad", Level: entities.NotificationLevelWarning, DefaultEnabled: true, RequiresRule: true},
@@ -29,7 +30,8 @@ func NotificationTypeSeeder(db *gorm.DB) error {
 			continue
 		}
 		row := notificationType
-		if err := db.Create(&row).Error; err != nil {
+		// Select("*") evita que GORM omita DefaultEnabled=false y aplique el default:true de la columna.
+		if err := db.Select("*").Create(&row).Error; err != nil {
 			return fmt.Errorf("sembrando tipo de notificación %s: %w", notificationType.Code, err)
 		}
 	}

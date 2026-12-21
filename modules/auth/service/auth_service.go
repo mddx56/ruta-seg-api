@@ -20,6 +20,7 @@ import (
 	authRepo "github.com/Caknoooo/go-gin-clean-starter/modules/auth/repository"
 	userDto "github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/repository"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/helpers"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
@@ -172,7 +173,7 @@ func (s *authService) GoogleCallback(ctx context.Context, code string) (dto.Toke
 				ID:         uuid.New(),
 				Name:       gUser.Name,
 				Username:   &username,
-				Email:      gUser.Email,
+				Email:      userDto.NormalizeEmail(gUser.Email),
 				Password:   "",
 				Role:       constants.ENUM_ROLE_USER,
 				ImageUrl:   gUser.Picture,
@@ -274,6 +275,7 @@ func (s *authService) incrementLoginAttempts(ctx context.Context, key string) {
 
 func (s *authService) Register(ctx context.Context, req userDto.UserCreateRequest) (userDto.UserResponse, error) {
 	req.Username = userDto.NormalizeOptionalUsername(req.Username)
+	req.Email = userDto.NormalizeEmail(req.Email)
 	if req.Username != nil {
 		if _, usernameTaken, usernameErr := s.userRepository.CheckUsername(ctx, s.db, *req.Username); usernameErr != nil && usernameErr != gorm.ErrRecordNotFound {
 			return userDto.UserResponse{}, usernameErr
@@ -323,6 +325,7 @@ func (s *authService) Register(ctx context.Context, req userDto.UserCreateReques
 
 func (s *authService) Signup(ctx context.Context, req userDto.UserCreateRequest) (userDto.UserResponse, error) {
 	req.Username = userDto.NormalizeOptionalUsername(req.Username)
+	req.Email = userDto.NormalizeEmail(req.Email)
 	if req.Username != nil {
 		if _, usernameTaken, usernameErr := s.userRepository.CheckUsername(ctx, s.db, *req.Username); usernameErr != nil && usernameErr != gorm.ErrRecordNotFound {
 			return userDto.UserResponse{}, usernameErr
@@ -381,9 +384,9 @@ func (s *authService) Signup(ctx context.Context, req userDto.UserCreateRequest)
 func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (dto.TokenResponse, error) {
 	identifier := ""
 	if req.Email != nil && *req.Email != "" {
-		identifier = *req.Email
+		identifier = strings.TrimSpace(*req.Email)
 	} else if req.Username != nil && *req.Username != "" {
-		identifier = *req.Username
+		identifier = strings.TrimSpace(*req.Username)
 	}
 
 	key := loginAttemptsKey(identifier)
@@ -420,7 +423,12 @@ func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (
 		}
 	}
 
-	accessToken := s.jwtService.GenerateAccessToken(user.ID.String(), user.Role, user.TenantID.String())
+	client, err := s.allowedClient(ctx, user, req.Client)
+	if err != nil {
+		return dto.TokenResponse{}, err
+	}
+
+	accessToken := s.jwtService.GenerateAccessTokenForClient(user.ID.String(), user.Role, user.TenantID.String(), client)
 	refreshTokenString, expiresAt := s.jwtService.GenerateRefreshToken()
 
 	refreshToken := entities.RefreshToken{
@@ -428,6 +436,7 @@ func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (
 		UserID:    user.ID,
 		Token:     refreshTokenString,
 		ExpiresAt: expiresAt,
+		Client:    client,
 	}
 
 	_, err = s.refreshTokenRepository.Create(ctx, s.db, refreshToken)
@@ -457,28 +466,64 @@ func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (
 		AccessToken:  accessToken,
 		RefreshToken: refreshTokenString,
 		User: userDto.UserResponse{
-			ID:         user.ID.String(),
-			Name:       user.Name,
-			Username:   user.Username,
-			Email:      user.Email,
-			TelpNumber: user.TelpNumber,
-			Role:       user.Role,
+			ID:          user.ID.String(),
+			Name:        user.Name,
+			Username:    user.Username,
+			Email:       user.Email,
+			TelpNumber:  user.TelpNumber,
+			Role:        user.Role,
 			RoleLiteral: constants.RoleLiteral(user.Role),
-			ImageUrl:   user.ImageUrl,
-			IsVerified: user.IsVerified,
-			IsBlocked:  user.IsBlocked,
-			Status:     user.Status,
+			ImageUrl:    user.ImageUrl,
+			IsVerified:  user.IsVerified,
+			IsBlocked:   user.IsBlocked,
+			Status:      user.Status,
 		},
-		App: appResponse,
+		App:      appResponse,
+		Client:   client,
+		TenantID: user.TenantID.String(),
 	}, nil
 }
+
+// allowedClient normaliza el cliente de la sesión y exige que el rol del usuario tenga el permiso de iniciar sesión en él.
+func (s *authService) allowedClient(ctx context.Context, user entities.User, requested string) (string, error) {
+	client := authz.Client(strings.ToLower(strings.TrimSpace(requested)))
+	switch client {
+	case "":
+		client = authz.ClientWeb
+	case authz.ClientWeb, authz.ClientMobile:
+	default:
+		return "", dto.ErrClientInvalid
+	}
+
+	authorizer := authz.Default()
+	if authorizer == nil {
+		return string(client), nil
+	}
+	effective, err := authorizer.Effective(ctx, user.ID, user.TenantID, client)
+	if err != nil {
+		return "", err
+	}
+	if _, ok := effective.Allows(authz.SessionPermission(client)); !ok {
+		return "", dto.ErrClientNotAllowed
+	}
+	return string(client), nil
+}
+
+// refreshGraceWindow permite repetir un refresh con el token recién rotado (respuesta perdida, otra pestaña, reintento de red) sin cerrar la sesión.
+const refreshGraceWindow = time.Minute
+
+func refreshGraceKey(token string) string { return "auth:rt:grace:" + token }
 
 func (s *authService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequest) (dto.TokenResponse, error) {
 	// El refresh token es la credencial y el cliente puede no mandar X-Tenant:
 	// se busca sin filtro y el tenant sale del usuario dueño del token.
-	refreshToken, err := s.refreshTokenRepository.FindByToken(tenant.WithPlatformScope(ctx), s.db, req.RefreshToken)
+	platformCtx := tenant.WithPlatformScope(ctx)
+	refreshToken, err := s.refreshTokenRepository.FindByToken(platformCtx, s.db, req.RefreshToken)
 	if err != nil {
-		return dto.TokenResponse{}, dto.ErrRefreshTokenNotFound
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return dto.TokenResponse{}, err
+		}
+		return s.refreshWithinGrace(platformCtx, req.RefreshToken)
 	}
 
 	if !refreshToken.User.Status {
@@ -489,12 +534,9 @@ func (s *authService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 		return dto.TokenResponse{}, dto.ErrUserBlocked
 	}
 
-	accessToken := s.jwtService.GenerateAccessToken(refreshToken.UserID.String(), refreshToken.User.Role, refreshToken.User.TenantID.String())
 	newRefreshTokenString, expiresAt := s.jwtService.GenerateRefreshToken()
-
-	err = s.refreshTokenRepository.DeleteByToken(ctx, s.db, req.RefreshToken)
-	if err != nil {
-		return dto.TokenResponse{}, err
+	if newRefreshTokenString == "" {
+		return dto.TokenResponse{}, errors.New("no se pudo generar el refresh token")
 	}
 
 	newRefreshToken := entities.RefreshToken{
@@ -502,12 +544,58 @@ func (s *authService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 		UserID:    refreshToken.UserID,
 		Token:     newRefreshTokenString,
 		ExpiresAt: expiresAt,
+		Client:    refreshToken.Client,
 	}
 
-	_, err = s.refreshTokenRepository.Create(ctx, s.db, newRefreshToken)
-	if err != nil {
+	// Se crea el sucesor antes de borrar el viejo: si algo falla en el medio, el cliente conserva un token válido.
+	if _, err = s.refreshTokenRepository.Create(ctx, s.db, newRefreshToken); err != nil {
 		return dto.TokenResponse{}, err
 	}
+
+	if err = s.refreshTokenRepository.DeleteByToken(ctx, s.db, req.RefreshToken); err != nil {
+		log.Printf("[auth] no se pudo borrar el refresh token rotado: %v", err)
+	}
+
+	if s.redis != nil {
+		if err := s.redis.Set(ctx, refreshGraceKey(req.RefreshToken), newRefreshTokenString, refreshGraceWindow); err != nil {
+			log.Printf("[auth] no se pudo guardar la ventana de gracia del refresh: %v", err)
+		}
+	}
+
+	return s.buildRefreshResponse(ctx, refreshToken, newRefreshTokenString), nil
+}
+
+// refreshWithinGrace atiende un refresh con un token ya rotado: si su sucesor sigue vigente devuelve un access token nuevo y ese mismo sucesor, sin rotar otra vez.
+func (s *authService) refreshWithinGrace(ctx context.Context, oldToken string) (dto.TokenResponse, error) {
+	if s.redis == nil {
+		return dto.TokenResponse{}, dto.ErrRefreshTokenNotFound
+	}
+	successor, err := s.redis.Get(ctx, refreshGraceKey(oldToken))
+	if err != nil || successor == "" {
+		return dto.TokenResponse{}, dto.ErrRefreshTokenNotFound
+	}
+	current, err := s.refreshTokenRepository.FindByToken(ctx, s.db, successor)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return dto.TokenResponse{}, dto.ErrRefreshTokenNotFound
+		}
+		return dto.TokenResponse{}, err
+	}
+	if !current.User.Status {
+		return dto.TokenResponse{}, dto.ErrUserDisabled
+	}
+	if current.User.IsBlocked {
+		return dto.TokenResponse{}, dto.ErrUserBlocked
+	}
+	return s.buildRefreshResponse(ctx, current, successor), nil
+}
+
+func (s *authService) buildRefreshResponse(ctx context.Context, refreshToken entities.RefreshToken, newRefreshTokenString string) dto.TokenResponse {
+	client := refreshToken.Client
+	if client == "" {
+		client = string(authz.ClientWeb)
+	}
+	accessToken := s.jwtService.GenerateAccessTokenForClient(refreshToken.UserID.String(), refreshToken.User.Role, refreshToken.User.TenantID.String(), client)
 
 	var appResponse *appDto.AppVersionResponse
 	appVersion, err := s.appVersionRepository.GetLatestVersion(ctx, s.db)
@@ -531,20 +619,22 @@ func (s *authService) RefreshToken(ctx context.Context, req dto.RefreshTokenRequ
 		AccessToken:  accessToken,
 		RefreshToken: newRefreshTokenString,
 		User: userDto.UserResponse{
-			ID:         refreshToken.User.ID.String(),
-			Name:       refreshToken.User.Name,
-			Username:   refreshToken.User.Username,
-			Email:      refreshToken.User.Email,
-			TelpNumber: refreshToken.User.TelpNumber,
-			Role:       refreshToken.User.Role,
+			ID:          refreshToken.User.ID.String(),
+			Name:        refreshToken.User.Name,
+			Username:    refreshToken.User.Username,
+			Email:       refreshToken.User.Email,
+			TelpNumber:  refreshToken.User.TelpNumber,
+			Role:        refreshToken.User.Role,
 			RoleLiteral: constants.RoleLiteral(refreshToken.User.Role),
-			ImageUrl:   refreshToken.User.ImageUrl,
-			IsVerified: refreshToken.User.IsVerified,
-			IsBlocked:  refreshToken.User.IsBlocked,
-			Status:     refreshToken.User.Status,
+			ImageUrl:    refreshToken.User.ImageUrl,
+			IsVerified:  refreshToken.User.IsVerified,
+			IsBlocked:   refreshToken.User.IsBlocked,
+			Status:      refreshToken.User.Status,
 		},
-		App: appResponse,
-	}, nil
+		App:      appResponse,
+		Client:   client,
+		TenantID: refreshToken.User.TenantID.String(),
+	}
 }
 
 func (s *authService) Logout(ctx context.Context, userId string) error {
@@ -583,7 +673,7 @@ func (s *authService) SendVerificationEmail(ctx context.Context, req userDto.Sen
 		return err
 	}
 
-	key := "otp:verification:" + strings.ToLower(req.Email)
+	key := "otp:verification:" + userDto.NormalizeEmail(req.Email)
 	if err := s.redis.Set(ctx, key, otp, 10*time.Minute); err != nil {
 		return err
 	}
@@ -631,7 +721,7 @@ func (s *authService) VerifyEmail(ctx context.Context, req userDto.VerifyEmailRe
 		return userDto.VerifyEmailResponse{}, errors.New("servicio de verificación no disponible")
 	}
 
-	key := "otp:verification:" + strings.ToLower(req.Email)
+	key := "otp:verification:" + userDto.NormalizeEmail(req.Email)
 	storedOTP, err := s.redis.Get(ctx, key)
 	if err != nil {
 		return userDto.VerifyEmailResponse{}, userDto.ErrTokenInvalid

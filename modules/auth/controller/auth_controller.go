@@ -29,7 +29,7 @@ var authKnownErrors = []error{
 	dto.ErrAccountAlreadyVerified, dto.ErrUsernameAlreadyExists, dto.ErrCurrentPasswordInvalid,
 	authDto.ErrRefreshTokenNotFound, authDto.ErrRefreshTokenExpired, authDto.ErrInvalidCredentials,
 	authDto.ErrPasswordResetToken, authDto.ErrUserBlocked, authDto.ErrUserDisabled, authDto.ErrLoginRateLimited,
-	authDto.ErrLoginIdentifierRequired,
+	authDto.ErrLoginIdentifierRequired, authDto.ErrClientInvalid, authDto.ErrClientNotAllowed,
 }
 
 func friendly(err error) string {
@@ -62,6 +62,7 @@ type (
 		authValidation *validation.AuthValidation
 		tenants        tenantService.TenantService
 		db             *gorm.DB
+		injector       *do.Injector
 	}
 )
 
@@ -73,6 +74,7 @@ func NewAuthController(injector *do.Injector, as service.AuthService) AuthContro
 		authValidation: authValidation,
 		tenants:        do.MustInvoke[tenantService.TenantService](injector),
 		db:             db,
+		injector:       injector,
 	}
 }
 
@@ -184,11 +186,17 @@ func (c *authController) Login(ctx *gin.Context) {
 			statusCode = http.StatusTooManyRequests // 429
 		case errors.Is(err, authDto.ErrUserBlocked), errors.Is(err, authDto.ErrUserDisabled):
 			statusCode = http.StatusLocked // 423
+		case errors.Is(err, authDto.ErrClientNotAllowed):
+			statusCode = http.StatusForbidden
+		case errors.Is(err, authDto.ErrClientInvalid):
+			statusCode = http.StatusBadRequest
 		}
 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_LOGIN, friendly(err), nil)
 		ctx.JSON(statusCode, res)
 		return
 	}
+
+	c.attachSession(ctx, &result, true)
 
 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_LOGIN, result)
 	ctx.JSON(http.StatusOK, res)
@@ -215,10 +223,18 @@ func (c *authController) RefreshToken(ctx *gin.Context) {
 
 	result, err := c.authService.RefreshToken(ctx.Request.Context(), req)
 	if err != nil {
+		// 401 solo cuando la sesión de verdad terminó; una caída de base o de red debe poder reintentarse sin cerrar sesión.
+		status := http.StatusInternalServerError
+		if errors.Is(err, authDto.ErrRefreshTokenNotFound) || errors.Is(err, authDto.ErrRefreshTokenExpired) ||
+			errors.Is(err, authDto.ErrUserBlocked) || errors.Is(err, authDto.ErrUserDisabled) {
+			status = http.StatusUnauthorized
+		}
 		res := utils.BuildResponseFailed(authDto.MESSAGE_FAILED_REFRESH_TOKEN, friendly(err), nil)
-		ctx.JSON(http.StatusUnauthorized, res)
+		ctx.JSON(status, res)
 		return
 	}
+
+	c.attachSession(ctx, &result, false)
 
 	res := utils.BuildResponseSuccess(authDto.MESSAGE_SUCCESS_REFRESH_TOKEN, result)
 	ctx.JSON(http.StatusOK, res)

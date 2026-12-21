@@ -23,6 +23,7 @@
     "preferences": "Preferencias",
     "manage": "Administrar",
     "manage-access": "Administrar acceso",
+    "transfer-device": "Transferir dispositivos",
     "run": "Ejecutar",
     "activate": "Activar alarma",
     "deactivate": "Desactivar alarma"
@@ -62,6 +63,7 @@
     { "code": "web.fleet.models", "client": "web", "module": "fleet", "label": "Modelos", "link": "/models", "icon": "container", "sort": 1, "actions": ["view", "create", "update", "status"] },
     { "code": "web.fleet.vehicle-types", "client": "web", "module": "fleet", "label": "Tipos", "link": "/vehicle-types", "icon": "car-taxi-front", "sort": 2, "actions": ["view", "create", "update", "status"] },
     { "code": "web.fleet.vehicles", "client": "web", "module": "fleet", "label": "Vehículos", "link": "/vehicles", "icon": "car", "sort": 3, "actions": ["view", "create", "update", "status"] },
+    { "code": "web.fleet.my-vehicles", "client": "web", "module": "fleet", "label": "Mis vehículos", "link": "/my-vehicles", "icon": "car", "sort": 4, "actions": ["view"] },
     { "code": "web.micros.live-map", "client": "web", "module": "micros", "label": "Mapa en vivo", "link": "/micros/live-map", "icon": "locate-fixed", "sort": 0, "actions": ["view"] },
     { "code": "web.micros.routes", "client": "web", "module": "micros", "label": "Rutas", "link": "/micros/routes", "icon": "repeat", "sort": 1, "actions": ["view", "create", "update", "status"] },
     { "code": "web.micros.geofences", "client": "web", "module": "micros", "label": "Geocercas", "link": "/micros/geofences", "icon": "map-pin", "sort": 2, "actions": ["view", "create", "update", "status"] },
@@ -71,13 +73,14 @@
     { "code": "web.micros.fines", "client": "web", "module": "micros", "label": "Multas", "link": "/micros/fines", "icon": "ban", "sort": 6, "actions": ["view", "void"] },
     { "code": "web.alarms.types", "client": "web", "module": "alarms", "label": "Tipos de alarma", "link": "/alarm-types", "icon": "bell", "sort": 0, "actions": ["view", "create"] },
     { "code": "web.alarms.rules", "client": "web", "module": "alarms", "label": "Reglas", "link": "/alarm-rules", "icon": "wrench", "sort": 1, "actions": ["view", "create"] },
+    { "code": "web.alarms.mine", "client": "web", "module": "alarms", "label": "Mis alarmas", "link": "/my-alarms", "icon": "bell", "sort": 2, "actions": ["view"] },
     { "code": "web.analysis.overview", "client": "web", "module": "analysis", "label": "Análisis", "link": "/analysis", "icon": "area-chart", "sort": 0, "actions": ["view"] },
     { "code": "web.settings.general", "client": "web", "module": "settings", "label": "Configuraciones", "link": "/settings", "icon": "settings", "sort": 0, "actions": ["view"] },
     { "code": "web.notifications.inbox", "client": "web", "module": "notifications", "label": "Notificaciones", "link": "/notifications", "icon": "bell", "sort": 0, "actions": ["view", "mark-read", "preferences"] },
     { "code": "web.iam.roles", "client": "web", "module": "iam", "label": "Roles", "link": "/iam/roles", "icon": "shield-check", "sort": 0, "actions": ["view", "manage"] },
     { "code": "web.iam.audit", "client": "web", "module": "iam", "label": "Auditoría", "link": "/iam/audit", "icon": "history", "sort": 1, "actions": ["view"] },
     { "code": "web.iam.simulator", "client": "web", "module": "iam", "label": "Simulador de permisos", "link": "/iam/simulator", "icon": "flask-conical", "sort": 2, "actions": ["view"] },
-    { "code": "web.platform.tenants", "client": "web", "module": "platform", "label": "Empresas", "link": "/tenants", "icon": "building-2", "sort": 0, "actions": ["view", "create", "update", "status", "manage-access"] },
+    { "code": "web.platform.tenants", "client": "web", "module": "platform", "label": "Empresas", "link": "/tenants", "icon": "building-2", "sort": 0, "actions": ["view", "create", "update", "status", "manage-access", "transfer-device"] },
     { "code": "web.platform.templates", "client": "web", "module": "platform", "label": "Plantillas de roles", "link": "/iam/templates", "icon": "copy", "sort": 1, "actions": ["view", "manage"] },
     { "code": "web.platform.catalog", "client": "web", "module": "platform", "label": "Catálogo", "link": "/iam/catalog", "icon": "list-tree", "sort": 2, "actions": ["view", "manage"] },
     { "code": "web.platform.audit", "client": "web", "module": "platform", "label": "Auditoría de plataforma", "link": "/iam/platform-audit", "icon": "scroll-text", "sort": 3, "actions": ["view"] },
@@ -112,7 +115,7 @@
       "create_when": "always",
       "default": true,
       "grants": [
-        { "match": ["web.core.session.login", "web.monitoring.live.view", "web.monitoring.history.view", "web.monitoring.positions.view", "web.notifications.inbox.*", "mobile.*"], "scope": "tenant" }
+        { "match": ["web.core.session.login", "web.monitoring.live.view", "web.monitoring.history.view", "web.monitoring.positions.view", "web.fleet.my-vehicles.view", "web.alarms.mine.view", "web.notifications.inbox.*", "mobile.*"], "scope": "tenant" }
       ]
     },
     {

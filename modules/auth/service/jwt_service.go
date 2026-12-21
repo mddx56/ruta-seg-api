@@ -13,6 +13,8 @@ import (
 
 type JWTService interface {
 	GenerateAccessToken(userId string, role string, tenantID string) string
+	// GenerateAccessTokenForClient fija el cliente de la sesión (web o mobile) en el claim client.
+	GenerateAccessTokenForClient(userId string, role string, tenantID string, client string) string
 	GenerateRefreshToken() (string, time.Time)
 	ValidateToken(token string) (*jwt.Token, error)
 	GetUserIDByToken(token string) (string, error)
@@ -25,6 +27,7 @@ type jwtCustomClaim struct {
 	UserID   string `json:"user_id"`
 	Role     string `json:"role"`
 	TenantID string `json:"tenant_id"`
+	Client   string `json:"client,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -53,10 +56,15 @@ func getSecretKey() string {
 }
 
 func (j *jwtService) GenerateAccessToken(userId string, role string, tenantID string) string {
+	return j.GenerateAccessTokenForClient(userId, role, tenantID, "")
+}
+
+func (j *jwtService) GenerateAccessTokenForClient(userId string, role string, tenantID string, client string) string {
 	claims := jwtCustomClaim{
 		userId,
 		role,
 		tenantID,
+		client,
 		jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(j.accessExpiry)),
 			Issuer:    j.issuer,

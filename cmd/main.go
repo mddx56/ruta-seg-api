@@ -58,6 +58,7 @@ import (
 	vehiclesubtype "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_subtype"
 	vehicletype "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_type"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/logger"
 	"github.com/Caknoooo/go-gin-clean-starter/providers"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 	"github.com/Caknoooo/go-gin-clean-starter/script"
@@ -138,6 +139,8 @@ func main() {
 	if !args(injector) {
 		return
 	}
+
+	defer logger.Init("ruta-seg-api", logger.ResolveURL()).Stop()
 
 	server := gin.Default()
 	// Varios controllers pasan *gin.Context como context.Context: sin esto no

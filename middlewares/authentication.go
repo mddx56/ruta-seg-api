@@ -6,9 +6,11 @@ import (
 
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v4"
 )
 
 func Authenticate(jwtService service.JWTService) gin.HandlerFunc {
@@ -61,6 +63,12 @@ func Authenticate(jwtService service.JWTService) gin.HandlerFunc {
 		tenantID, _ := jwtService.GetTenantIDByToken(authHeader)
 		if !applyTokenTenant(ctx, tenantID, role) {
 			return
+		}
+
+		if claims, ok := token.Claims.(jwt.MapClaims); ok {
+			if client, _ := claims["client"].(string); client != "" {
+				ctx.Set(authz.ContextKeyClient, client)
+			}
 		}
 
 		ctx.Set("token", authHeader)

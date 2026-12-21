@@ -60,7 +60,7 @@ func (c *logSocketController) GetAll(ctx *gin.Context) {
 	}
 
 	paginationResponse := pagination.CalculatePagination(filter.Pagination, total)
-	response := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS_GET_LOG_SOCKET, logSockets, paginationResponse)
+	response := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS_GET_LOG_SOCKET, utils.NonNil(logSockets), paginationResponse)
 	ctx.JSON(http.StatusOK, response)
 }
 

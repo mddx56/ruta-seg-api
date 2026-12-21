@@ -10,6 +10,7 @@ import (
 // Codes que emite el código; deben existir en notification_types (los siembra la migración).
 const (
 	NotificationPowerDisconnected  = "POWER_DISCONNECTED"
+	NotificationIgnitionOn         = "IGNITION_ON"
 	NotificationLowInternalBattery = "LOW_INTERNAL_BATTERY"
 	NotificationMovingWhileOff     = "MOVING_WHILE_OFF"
 	NotificationSpeedExceeded      = "SPEED_EXCEEDED"

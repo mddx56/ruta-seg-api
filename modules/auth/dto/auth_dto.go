@@ -5,7 +5,9 @@ import (
 	"time"
 
 	appDto "github.com/Caknoooo/go-gin-clean-starter/modules/app_version/dto"
+	deviceDto "github.com/Caknoooo/go-gin-clean-starter/modules/device/dto"
 	userDto "github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
+	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 )
 
 const (
@@ -22,14 +24,16 @@ const (
 )
 
 var (
-	ErrRefreshTokenNotFound = errors.New("Tu sesión venció. Inicia sesión de nuevo.")
-	ErrRefreshTokenExpired  = errors.New("Tu sesión venció. Inicia sesión de nuevo.")
-	ErrInvalidCredentials   = errors.New("El correo o la contraseña no son correctos.")
-	ErrPasswordResetToken   = errors.New("El enlace para cambiar la contraseña no es válido o venció. Pide uno nuevo.")
-	ErrUserBlocked          = errors.New("Tu cuenta no tiene acceso. Comunícate con el administrador.")
-	ErrUserDisabled         = errors.New("Tu cuenta está desactivada. Comunícate con el administrador.")
-	ErrLoginRateLimited     = errors.New("Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo.")
+	ErrRefreshTokenNotFound    = errors.New("Tu sesión venció. Inicia sesión de nuevo.")
+	ErrRefreshTokenExpired     = errors.New("Tu sesión venció. Inicia sesión de nuevo.")
+	ErrInvalidCredentials      = errors.New("El correo o la contraseña no son correctos.")
+	ErrPasswordResetToken      = errors.New("El enlace para cambiar la contraseña no es válido o venció. Pide uno nuevo.")
+	ErrUserBlocked             = errors.New("Tu cuenta no tiene acceso. Comunícate con el administrador.")
+	ErrUserDisabled            = errors.New("Tu cuenta está desactivada. Comunícate con el administrador.")
+	ErrLoginRateLimited        = errors.New("Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo.")
 	ErrLoginIdentifierRequired = errors.New("Escribe tu correo o tu nombre de usuario.")
+	ErrClientInvalid           = errors.New("El cliente indicado no es válido.")
+	ErrClientNotAllowed        = errors.New("Tu cuenta no tiene acceso desde esta aplicación.")
 )
 
 type (
@@ -47,10 +51,14 @@ type (
 	}
 
 	TokenResponse struct {
-		AccessToken  string                     `json:"access_token"`
-		RefreshToken string                     `json:"refresh_token"`
-		User         userDto.UserResponse       `json:"user"`
-		App          *appDto.AppVersionResponse `json:"app"`
+		AccessToken  string                        `json:"access_token"`
+		RefreshToken string                        `json:"refresh_token"`
+		User         userDto.UserResponse          `json:"user"`
+		App          *appDto.AppVersionResponse    `json:"app"`
+		Client       string                        `json:"client"`
+		TenantID     string                        `json:"-"`
+		Access       *authz.Access                 `json:"access,omitempty"`
+		Vehicles     []deviceDto.CategorizedDevice `json:"vehicles"`
 	}
 
 	SendPasswordResetRequest struct {
