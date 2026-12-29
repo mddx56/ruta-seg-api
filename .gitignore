@@ -9,3 +9,4 @@ tmp/
 *.exe
 tmp_build/
 docs/local/
+.wrangler/
