@@ -41,11 +41,7 @@ func (c *tenantController) GetPublic(ctx *gin.Context) {
 		ctx.JSON(http.StatusNotFound, utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_TENANT, err.Error(), nil))
 		return
 	}
-	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_GET_TENANT, dto.PublicTenantResponse{
-		Slug:     current.Slug,
-		Name:     current.Name,
-		Settings: current.Settings,
-	}))
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_GET_TENANT, dto.ToPublicResponse(current)))
 }
 
 // List godoc

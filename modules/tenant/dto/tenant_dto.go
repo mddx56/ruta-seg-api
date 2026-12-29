@@ -59,6 +59,10 @@ type PublicTenantResponse struct {
 	Settings entities.TenantSettings `json:"settings"`
 }
 
+func ToPublicResponse(t entities.Tenant) PublicTenantResponse {
+	return PublicTenantResponse{Slug: t.Slug, Name: t.Name, Settings: t.Settings}
+}
+
 func ToResponse(t entities.Tenant) TenantResponse {
 	return TenantResponse{
 		ID:                     t.ID,
