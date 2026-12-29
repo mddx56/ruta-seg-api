@@ -511,5 +511,7 @@ func (c *authController) GoogleCallback(ctx *gin.Context) {
 		"access_token":  result.AccessToken,
 		"refresh_token": result.RefreshToken,
 		"user":          result.User,
+		"app":           result.App,
+		"tenant":        result.Tenant,
 	})
 }

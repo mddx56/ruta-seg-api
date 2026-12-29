@@ -6,6 +6,7 @@ import (
 
 	appDto "github.com/Caknoooo/go-gin-clean-starter/modules/app_version/dto"
 	deviceDto "github.com/Caknoooo/go-gin-clean-starter/modules/device/dto"
+	tenantDto "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/dto"
 	userDto "github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
 )
@@ -51,14 +52,15 @@ type (
 	}
 
 	TokenResponse struct {
-		AccessToken  string                        `json:"access_token"`
-		RefreshToken string                        `json:"refresh_token"`
-		User         userDto.UserResponse          `json:"user"`
-		App          *appDto.AppVersionResponse    `json:"app"`
-		Client       string                        `json:"client"`
-		TenantID     string                        `json:"-"`
-		Access       *authz.Access                 `json:"access,omitempty"`
-		Vehicles     []deviceDto.CategorizedDevice `json:"vehicles"`
+		AccessToken  string                          `json:"access_token"`
+		RefreshToken string                          `json:"refresh_token"`
+		User         userDto.UserResponse            `json:"user"`
+		App          *appDto.AppVersionResponse      `json:"app"`
+		Tenant       *tenantDto.PublicTenantResponse `json:"tenant"`
+		Client       string                          `json:"client"`
+		TenantID     string                          `json:"-"`
+		Access       *authz.Access                   `json:"access,omitempty"`
+		Vehicles     []deviceDto.CategorizedDevice   `json:"vehicles"`
 	}
 
 	SendPasswordResetRequest struct {

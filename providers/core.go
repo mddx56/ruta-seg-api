@@ -13,6 +13,7 @@ import (
 	authService "github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
 	diRepo "github.com/Caknoooo/go-gin-clean-starter/modules/device_installation/repository"
 	groupRepo "github.com/Caknoooo/go-gin-clean-starter/modules/group/repository"
+	tenantModule "github.com/Caknoooo/go-gin-clean-starter/modules/tenant"
 	healthController "github.com/Caknoooo/go-gin-clean-starter/modules/health/controller"
 	notificationService "github.com/Caknoooo/go-gin-clean-starter/modules/notification/service"
 	positionService "github.com/Caknoooo/go-gin-clean-starter/modules/position/service"
@@ -76,7 +77,7 @@ func RegisterDependencies(injector *do.Injector) {
 	appVersionRepo, _ := appVersionRepoPkg.NewAppVersionRepository(injector)
 
 	userService := userService.NewUserService(userRepository, deviceInstallationRepo, groupRepository, db)
-	authService := authService.NewAuthService(userRepository, refreshTokenRepository, appVersionRepo, jwtService, redisService, db)
+	authService := authService.NewAuthService(userRepository, refreshTokenRepository, appVersionRepo, tenantModule.Provide(injector), jwtService, redisService, db)
 
 	do.Provide(
 		injector, func(i *do.Injector) (userController.UserController, error) {

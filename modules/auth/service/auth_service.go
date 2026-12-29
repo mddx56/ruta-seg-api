@@ -18,6 +18,8 @@ import (
 	appRepo "github.com/Caknoooo/go-gin-clean-starter/modules/app_version/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/dto"
 	authRepo "github.com/Caknoooo/go-gin-clean-starter/modules/auth/repository"
+	tenantDto "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/dto"
+	tenantService "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
 	userDto "github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/repository"
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/authz"
@@ -67,6 +69,7 @@ type authService struct {
 	userRepository         repository.UserRepository
 	refreshTokenRepository authRepo.RefreshTokenRepository
 	appVersionRepository   appRepo.AppVersionRepository
+	tenants                tenantService.TenantService
 	jwtService             JWTService
 	redis                  redisProvider.RedisService
 	db                     *gorm.DB
@@ -77,6 +80,7 @@ func NewAuthService(
 	userRepo repository.UserRepository,
 	refreshTokenRepo authRepo.RefreshTokenRepository,
 	appVersionRepo appRepo.AppVersionRepository,
+	tenants tenantService.TenantService,
 	jwtService JWTService,
 	redis redisProvider.RedisService,
 	db *gorm.DB,
@@ -96,6 +100,7 @@ func NewAuthService(
 		userRepository:         userRepo,
 		refreshTokenRepository: refreshTokenRepo,
 		appVersionRepository:   appVersionRepo,
+		tenants:                tenants,
 		jwtService:             jwtService,
 		redis:                  redis,
 		db:                     db,
@@ -208,25 +213,7 @@ func (s *authService) GoogleCallback(ctx context.Context, code string) (dto.Toke
 		return dto.TokenResponse{}, err
 	}
 
-	var appResponse *appDto.AppVersionResponse
-	appVersion, err := s.appVersionRepository.GetLatestVersion(ctx, s.db)
-	if err == nil {
-		appResponse = &appDto.AppVersionResponse{
-			AppId:                appVersion.AppId,
-			VersionName:          appVersion.VersionName,
-			VersionCode:          appVersion.VersionCode,
-			UrlPlaystore:         appVersion.UrlPlaystore,
-			UrlApplestore:        appVersion.UrlApplestore,
-			FechaRelease:         appVersion.FechaRelease,
-			MiniSupportedVersion: appVersion.MiniSupportedVersion,
-			IsForceUpdate:        appVersion.IsForceUpdate,
-			Plataform:            appVersion.Plataform,
-			CreatedAt:            appVersion.CreatedAt,
-			UpdatedAt:            appVersion.UpdatedAt,
-		}
-	}
-
-	return dto.TokenResponse{
+	response := dto.TokenResponse{
 		AccessToken:  accessToken,
 		RefreshToken: refreshTokenString,
 		User: userDto.UserResponse{
@@ -242,8 +229,9 @@ func (s *authService) GoogleCallback(ctx context.Context, code string) (dto.Toke
 			IsBlocked:   user.IsBlocked,
 			Status:      user.Status,
 		},
-		App: appResponse,
-	}, nil
+	}
+	s.attachTenantData(ctx, &response, user.TenantID)
+	return response, nil
 }
 
 // checkLoginRateLimit devuelve ErrLoginRateLimited si la clave superó el umbral.
@@ -444,25 +432,7 @@ func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (
 		return dto.TokenResponse{}, err
 	}
 
-	var appResponse *appDto.AppVersionResponse
-	appVersion, err := s.appVersionRepository.GetLatestVersion(ctx, s.db)
-	if err == nil {
-		appResponse = &appDto.AppVersionResponse{
-			AppId:                appVersion.AppId,
-			VersionName:          appVersion.VersionName,
-			VersionCode:          appVersion.VersionCode,
-			UrlPlaystore:         appVersion.UrlPlaystore,
-			UrlApplestore:        appVersion.UrlApplestore,
-			FechaRelease:         appVersion.FechaRelease,
-			MiniSupportedVersion: appVersion.MiniSupportedVersion,
-			IsForceUpdate:        appVersion.IsForceUpdate,
-			Plataform:            appVersion.Plataform,
-			CreatedAt:            appVersion.CreatedAt,
-			UpdatedAt:            appVersion.UpdatedAt,
-		}
-	}
-
-	return dto.TokenResponse{
+	response := dto.TokenResponse{
 		AccessToken:  accessToken,
 		RefreshToken: refreshTokenString,
 		User: userDto.UserResponse{
@@ -478,10 +448,30 @@ func (s *authService) Login(ctx context.Context, req userDto.UserLoginRequest) (
 			IsBlocked:   user.IsBlocked,
 			Status:      user.Status,
 		},
-		App:      appResponse,
 		Client:   client,
 		TenantID: user.TenantID.String(),
-	}, nil
+	}
+	s.attachTenantData(ctx, &response, user.TenantID)
+	return response, nil
+}
+
+// attachTenantData agrega la empresa del usuario y la versión de su app.
+// La empresa sale del usuario y no del request: el refresh puede llegar sin X-Tenant.
+func (s *authService) attachTenantData(ctx context.Context, response *dto.TokenResponse, tenantID uuid.UUID) {
+	tenantCtx := tenant.WithTenant(ctx, tenantID)
+
+	if appVersion, err := s.appVersionRepository.GetLatestVersion(tenantCtx, s.db); err == nil {
+		app := appDto.ToResponse(appVersion)
+		response.App = &app
+	}
+
+	current, err := s.tenants.ByID(tenantCtx, tenantID)
+	if err != nil {
+		log.Printf("[auth] no se pudo cargar la empresa de la sesión: %v", err)
+		return
+	}
+	company := tenantDto.ToPublicResponse(current)
+	response.Tenant = &company
 }
 
 // allowedClient normaliza el cliente de la sesión y exige que el rol del usuario tenga el permiso de iniciar sesión en él.
@@ -597,25 +587,7 @@ func (s *authService) buildRefreshResponse(ctx context.Context, refreshToken ent
 	}
 	accessToken := s.jwtService.GenerateAccessTokenForClient(refreshToken.UserID.String(), refreshToken.User.Role, refreshToken.User.TenantID.String(), client)
 
-	var appResponse *appDto.AppVersionResponse
-	appVersion, err := s.appVersionRepository.GetLatestVersion(ctx, s.db)
-	if err == nil {
-		appResponse = &appDto.AppVersionResponse{
-			AppId:                appVersion.AppId,
-			VersionName:          appVersion.VersionName,
-			VersionCode:          appVersion.VersionCode,
-			UrlPlaystore:         appVersion.UrlPlaystore,
-			UrlApplestore:        appVersion.UrlApplestore,
-			FechaRelease:         appVersion.FechaRelease,
-			MiniSupportedVersion: appVersion.MiniSupportedVersion,
-			IsForceUpdate:        appVersion.IsForceUpdate,
-			Plataform:            appVersion.Plataform,
-			CreatedAt:            appVersion.CreatedAt,
-			UpdatedAt:            appVersion.UpdatedAt,
-		}
-	}
-
-	return dto.TokenResponse{
+	response := dto.TokenResponse{
 		AccessToken:  accessToken,
 		RefreshToken: newRefreshTokenString,
 		User: userDto.UserResponse{
@@ -631,10 +603,11 @@ func (s *authService) buildRefreshResponse(ctx context.Context, refreshToken ent
 			IsBlocked:   refreshToken.User.IsBlocked,
 			Status:      refreshToken.User.Status,
 		},
-		App:      appResponse,
 		Client:   client,
 		TenantID: refreshToken.User.TenantID.String(),
 	}
+	s.attachTenantData(ctx, &response, refreshToken.User.TenantID)
+	return response
 }
 
 func (s *authService) Logout(ctx context.Context, userId string) error {

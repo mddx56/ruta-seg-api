@@ -27,6 +27,7 @@ type cachedToken struct {
 
 type cachedUser struct {
 	ID         string  `json:"id"`
+	TenantID   string  `json:"tenant_id"`
 	Name       string  `json:"name"`
 	Username   *string `json:"username"`
 	Email      string  `json:"email"`
@@ -122,6 +123,7 @@ func (r *refreshTokenCacheRepository) warmCache(ctx context.Context, rt entities
 		ExpiresAt: rt.ExpiresAt,
 		User: cachedUser{
 			ID:         rt.User.ID.String(),
+			TenantID:   rt.User.TenantID.String(),
 			Name:       rt.User.Name,
 			Username:   rt.User.Username,
 			Email:      rt.User.Email,
@@ -178,6 +180,11 @@ func (r *refreshTokenCacheRepository) getFromCache(ctx context.Context, token st
 	if err != nil {
 		return entities.RefreshToken{}, false
 	}
+	// Sin empresa (entradas anteriores) el access token saldría sin tenant: se lee de Postgres.
+	tenantID, err := uuid.Parse(ct.User.TenantID)
+	if err != nil || tenantID == uuid.Nil {
+		return entities.RefreshToken{}, false
+	}
 	rt := entities.RefreshToken{
 		ID:        tokenID,
 		UserID:    userID,
@@ -185,6 +192,7 @@ func (r *refreshTokenCacheRepository) getFromCache(ctx context.Context, token st
 		ExpiresAt: ct.ExpiresAt,
 		User: entities.User{
 			ID:         userEntityID,
+			TenantID:   tenantID,
 			Name:       ct.User.Name,
 			Username:   ct.User.Username,
 			Email:      ct.User.Email,

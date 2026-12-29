@@ -48,6 +48,7 @@ import (
 	routemodule "github.com/Caknoooo/go-gin-clean-starter/modules/route"
 	routefaremodule "github.com/Caknoooo/go-gin-clean-starter/modules/route_fare"
 	tenantmodule "github.com/Caknoooo/go-gin-clean-starter/modules/tenant"
+	tenantservice "github.com/Caknoooo/go-gin-clean-starter/modules/tenant/service"
 	"github.com/Caknoooo/go-gin-clean-starter/modules/user"
 	vehiclemodule "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle"
 	vehicleroute "github.com/Caknoooo/go-gin-clean-starter/modules/vehicle_route"
@@ -152,7 +153,7 @@ func main() {
 
 	server.Use(middlewares.CORSMiddleware())
 
-	tenantService := tenantmodule.Provide(injector)
+	tenantService := do.MustInvoke[tenantservice.TenantService](injector)
 	server.Use(middlewares.ResolveTenant(tenantService))
 
 	// Register module routes
