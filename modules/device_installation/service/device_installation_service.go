@@ -24,6 +24,7 @@ type DeviceInstallationService interface {
 	GetByIMEI(ctx context.Context, imei string) ([]dto.DeviceInstallationResponse, error)
 	GetByVehicleID(ctx context.Context, vehicleID uuid.UUID) ([]dto.DeviceInstallationResponse, error)
 	History(ctx context.Context, imei string, vehicleID *uuid.UUID) ([]dto.DeviceInstallationHistoryItem, error)
+	ActiveReport(ctx context.Context) ([]dto.DeviceInstallationReportRow, error)
 	Uninstall(ctx context.Context, who actor.Actor, installationID uuid.UUID, req dto.DeviceInstallationUninstallRequest) (dto.DeviceInstallationResponse, error)
 }
 
@@ -398,6 +399,40 @@ func (s *deviceInstallationService) peopleByID(ctx context.Context, installation
 		people[user.ID] = &dto.HistoryPerson{ID: user.ID, Name: user.Name, Role: user.Role}
 	}
 	return people, nil
+}
+
+func (s *deviceInstallationService) ActiveReport(ctx context.Context) ([]dto.DeviceInstallationReportRow, error) {
+	installations, err := s.repo.FindAllActive(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	rows := make([]dto.DeviceInstallationReportRow, 0, len(installations))
+	for _, installation := range installations {
+		rows = append(rows, reportRow(installation))
+	}
+	return rows, nil
+}
+
+func reportRow(installation entities.DeviceInstallation) dto.DeviceInstallationReportRow {
+	vehicle := historyVehicle(installation.Vehicle)
+	row := dto.DeviceInstallationReportRow{
+		Make:        vehicle.Make,
+		Model:       vehicle.Model,
+		Color:       vehicle.Color,
+		Placa:       vehicle.Placa,
+		InstalledAt: installation.InstalledAt,
+		Note:        installation.InstallReason,
+	}
+	if installation.Vehicle == nil {
+		return row
+	}
+	row.Year = installation.Vehicle.Year
+	row.Chassis = installation.Vehicle.Chassis
+	if installation.Vehicle.User != nil {
+		row.Company = installation.Vehicle.User.Name
+	}
+	return row
 }
 
 func historyVehicle(vehicle *entities.Vehicle) dto.HistoryVehicleInfo {

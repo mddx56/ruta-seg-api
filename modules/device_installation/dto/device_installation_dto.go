@@ -94,6 +94,19 @@ type DeviceInstallationOwnerInfo struct {
 	Email string    `json:"email"`
 }
 
+// DeviceInstallationReportRow es una fila del reporte de instalaciones activas.
+type DeviceInstallationReportRow struct {
+	Make        string    `json:"make"`
+	Model       string    `json:"model"`
+	Year        *int      `json:"year"`
+	Color       *string   `json:"color"`
+	Placa       string    `json:"placa"`
+	Chassis     *string   `json:"chasis"`
+	Company     string    `json:"company"`
+	InstalledAt time.Time `json:"installed_at"`
+	Note        *string   `json:"note"`
+}
+
 // DeviceInstallationHistoryItem es una instalación con quién la hizo y quién la retiró.
 type DeviceInstallationHistoryItem struct {
 	InstallationID uuid.UUID          `json:"installation_id"`

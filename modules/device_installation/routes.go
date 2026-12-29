@@ -28,6 +28,7 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 		routes.POST("/quick", authenticated, authz.Require(authz.Web(authz.WebInstallationsQuickCreate)), diController.QuickCreateInstallation)
 		routes.GET("/mine", authenticated, diController.GetMyInstallations)
 		routes.GET("", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetAllInstallations)
+		routes.GET("/report", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetActiveReport)
 		routes.GET("/history", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetHistory)
 		routes.GET("/device", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetInstallationsByIMEI)
 		routes.GET("/vehicle", authenticated, authz.Require(authz.Web(authz.WebInstallationsView)), diController.GetInstallationsByVehicleID)

@@ -29,6 +29,7 @@ type DeviceInstallationRepository interface {
 	FindVehicleByID(ctx context.Context, id uuid.UUID) (*entities.Vehicle, error)
 	FindUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]entities.User, error)
 	FindHistory(ctx context.Context, imei string, vehicleID *uuid.UUID) ([]entities.DeviceInstallation, error)
+	FindAllActive(ctx context.Context) ([]entities.DeviceInstallation, error)
 }
 
 // InstallationTx son las operaciones que deben ocurrir juntas y con filas bloqueadas al instalar o desinstalar.
@@ -269,6 +270,20 @@ func (r *deviceInstallationRepository) FindUsersByIDs(ctx context.Context, ids [
 	}
 	err := r.db.WithContext(ctx).Select("id", "name", "role").Where("id IN ?", ids).Find(&users).Error
 	return users, err
+}
+
+// FindAllActive trae en una sola consulta todas las instalaciones vigentes, la más antigua primero.
+func (r *deviceInstallationRepository) FindAllActive(ctx context.Context) ([]entities.DeviceInstallation, error) {
+	var installations []entities.DeviceInstallation
+	err := r.db.WithContext(ctx).
+		Scopes(entities.ActiveInstallation).
+		Preload("Vehicle").
+		Preload("Vehicle.User").
+		Preload("Vehicle.Model").
+		Preload("Vehicle.Model.Make").
+		Order("installed_at, installation_id").
+		Find(&installations).Error
+	return installations, err
 }
 
 // FindHistory trae todas las instalaciones de un dispositivo o de un vehículo, la más reciente primero.

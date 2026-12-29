@@ -28,6 +28,7 @@ type DeviceInstallationController interface {
 	GetInstallationsByVehicleID(ctx *gin.Context)
 	GetHistory(ctx *gin.Context)
 	UninstallInstallation(ctx *gin.Context)
+	GetActiveReport(ctx *gin.Context)
 }
 
 type deviceInstallationController struct {
@@ -316,4 +317,20 @@ func (c *deviceInstallationController) UninstallInstallation(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("Dispositivo desinstalado", result))
+}
+
+// GetActiveReport godoc
+// @Summary      Reporte de instalaciones activas
+// @Description  Todas las instalaciones vigentes, sin paginar
+// @Tags         device-installations
+// @Produce      json
+// @Success      200  {object}  utils.Response
+// @Router       /api/device-installations/report [get]
+func (c *deviceInstallationController) GetActiveReport(ctx *gin.Context) {
+	result, err := c.service.ActiveReport(ctx.Request.Context())
+	if err != nil {
+		respondFailure(ctx, http.StatusInternalServerError, "No pudimos generar el reporte", err)
+		return
+	}
+	ctx.JSON(http.StatusOK, utils.BuildResponseSuccess("Reporte generado", result))
 }
