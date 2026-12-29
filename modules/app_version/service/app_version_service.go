@@ -53,7 +53,7 @@ func (s *appVersionService) Create(ctx context.Context, req dto.AppVersionReques
 		return dto.AppVersionResponse{}, err
 	}
 
-	return s.mapEntityToDto(res), nil
+	return dto.ToResponse(res), nil
 }
 
 func (s *appVersionService) GetLatestVersion(ctx context.Context) (dto.AppVersionResponse, error) {
@@ -62,7 +62,7 @@ func (s *appVersionService) GetLatestVersion(ctx context.Context) (dto.AppVersio
 		return dto.AppVersionResponse{}, err
 	}
 
-	return s.mapEntityToDto(res), nil
+	return dto.ToResponse(res), nil
 }
 
 func (s *appVersionService) GetAll(ctx context.Context) ([]dto.AppVersionResponse, error) {
@@ -73,7 +73,7 @@ func (s *appVersionService) GetAll(ctx context.Context) ([]dto.AppVersionRespons
 
 	var appVersions []dto.AppVersionResponse
 	for _, av := range res {
-		appVersions = append(appVersions, s.mapEntityToDto(av))
+		appVersions = append(appVersions, dto.ToResponse(av))
 	}
 
 	return appVersions, nil
@@ -85,7 +85,7 @@ func (s *appVersionService) GetById(ctx context.Context, appId int) (dto.AppVers
 		return dto.AppVersionResponse{}, err
 	}
 
-	return s.mapEntityToDto(res), nil
+	return dto.ToResponse(res), nil
 }
 
 func (s *appVersionService) Update(ctx context.Context, req dto.AppVersionRequest, appId int) (dto.AppVersionResponse, error) {
@@ -113,7 +113,7 @@ func (s *appVersionService) Update(ctx context.Context, req dto.AppVersionReques
 		return dto.AppVersionResponse{}, err
 	}
 
-	return s.mapEntityToDto(res), nil
+	return dto.ToResponse(res), nil
 }
 
 func (s *appVersionService) Delete(ctx context.Context, appId int) error {
@@ -122,20 +122,4 @@ func (s *appVersionService) Delete(ctx context.Context, appId int) error {
 
 func (s *appVersionService) ChangeStatus(ctx context.Context, appId int) error {
 	return s.appVersionRepo.ChangeStatus(ctx, nil, appId)
-}
-
-func (s *appVersionService) mapEntityToDto(appVersion entities.AppVersion) dto.AppVersionResponse {
-	return dto.AppVersionResponse{
-		AppId:                appVersion.AppId,
-		VersionName:          appVersion.VersionName,
-		VersionCode:          appVersion.VersionCode,
-		UrlPlaystore:         appVersion.UrlPlaystore,
-		UrlApplestore:        appVersion.UrlApplestore,
-		FechaRelease:         appVersion.FechaRelease,
-		MiniSupportedVersion: appVersion.MiniSupportedVersion,
-		IsForceUpdate:        appVersion.IsForceUpdate,
-		Plataform:            appVersion.Plataform,
-		CreatedAt:            appVersion.CreatedAt,
-		UpdatedAt:            appVersion.UpdatedAt,
-	}
 }

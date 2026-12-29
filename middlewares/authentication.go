@@ -13,6 +13,32 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 )
 
+// TenantFromToken aplica en rutas públicas el tenant de la sesión, si viene una válida.
+func TenantFromToken(jwtService service.JWTService) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		raw, found := strings.CutPrefix(ctx.GetHeader("Authorization"), "Bearer ")
+		if !found {
+			ctx.Next()
+			return
+		}
+		// Un token vencido no debe impedir que la app consulte si tiene que actualizarse.
+		if token, err := jwtService.ValidateToken(raw); err != nil || !token.Valid {
+			ctx.Next()
+			return
+		}
+		role, _ := jwtService.GetRoleByToken(raw)
+		if role == constants.TOKEN_ROLE_PASSWORD_RESET {
+			ctx.Next()
+			return
+		}
+		tenantID, _ := jwtService.GetTenantIDByToken(raw)
+		if !applyTokenTenant(ctx, tenantID, role) {
+			return
+		}
+		ctx.Next()
+	}
+}
+
 func Authenticate(jwtService service.JWTService) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		authHeader := ctx.GetHeader("Authorization")

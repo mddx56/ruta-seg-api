@@ -116,8 +116,14 @@ func (r *appVersionRepository) ChangeStatus(ctx context.Context, tx *gorm.DB, ap
 		tx = r.db
 	}
 
-	if err := tx.WithContext(ctx).Exec("UPDATE app_versions SET status = NOT status WHERE app_id = ?", appId).Error; err != nil {
-		return err
+	result := tx.WithContext(ctx).Model(&entities.AppVersion{}).
+		Where("app_id = ?", appId).
+		Update("status", gorm.Expr("NOT status"))
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
 	}
 
 	return nil

@@ -35,6 +35,7 @@ const column = "tenant_id"
 // nueva aquí es obligatorio (ver Test de cobertura en tests/).
 var Tables = map[string]Mode{
 	"users":                    Strict,
+	"app_versions":             Strict,
 	"devices":                  Strict,
 	"vehicles":                 Strict,
 	"vehicle_photos":           Strict,

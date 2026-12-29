@@ -20,12 +20,14 @@ func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
 	appVersionController := do.MustInvoke[controller.AppVersionController](injector)
 	jwtService := do.MustInvokeNamed[auth_service.JWTService](injector, constants.JWTService)
 
+	sessionTenant := middlewares.TenantFromToken(jwtService)
+
 	appVersionRoutes := server.Group("/api/app-version")
 	{
 		appVersionRoutes.POST("", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebAppVersionsCreate)), appVersionController.Create)
-		appVersionRoutes.GET("/latest", appVersionController.GetLatestVersion)
-		appVersionRoutes.GET("", appVersionController.GetAll)
-		appVersionRoutes.GET("/:id", appVersionController.GetById)
+		appVersionRoutes.GET("/latest", sessionTenant, appVersionController.GetLatestVersion)
+		appVersionRoutes.GET("", sessionTenant, appVersionController.GetAll)
+		appVersionRoutes.GET("/:id", sessionTenant, appVersionController.GetById)
 		appVersionRoutes.PUT("/:id", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebAppVersionsUpdate)), appVersionController.Update)
 		appVersionRoutes.PATCH("/:id/status", middlewares.Authenticate(jwtService), authz.Require(authz.Web(authz.WebAppVersionsStatus)), appVersionController.ChangeStatus)
 	}

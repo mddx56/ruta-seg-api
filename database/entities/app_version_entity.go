@@ -2,10 +2,13 @@ package entities
 
 import (
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type AppVersion struct {
 	AppId                int       `gorm:"primaryKey;autoIncrement" json:"app_id"`
+	TenantID             uuid.UUID `gorm:"type:uuid;not null;index" json:"-"`
 	VersionName          string    `gorm:"type:varchar(50)" json:"version_name"`
 	VersionCode          string    `gorm:"type:varchar(10)" json:"version_code"`
 	UrlPlaystore         string    `gorm:"type:varchar(500)" json:"url_playstore"`

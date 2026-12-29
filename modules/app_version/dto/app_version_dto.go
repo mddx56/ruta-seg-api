@@ -2,6 +2,8 @@ package dto
 
 import (
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/database/entities"
 )
 
 type (
@@ -30,6 +32,22 @@ type (
 		UpdatedAt            time.Time `json:"updated_at"`
 	}
 )
+
+func ToResponse(appVersion entities.AppVersion) AppVersionResponse {
+	return AppVersionResponse{
+		AppId:                appVersion.AppId,
+		VersionName:          appVersion.VersionName,
+		VersionCode:          appVersion.VersionCode,
+		UrlPlaystore:         appVersion.UrlPlaystore,
+		UrlApplestore:        appVersion.UrlApplestore,
+		FechaRelease:         appVersion.FechaRelease,
+		MiniSupportedVersion: appVersion.MiniSupportedVersion,
+		IsForceUpdate:        appVersion.IsForceUpdate,
+		Plataform:            appVersion.Plataform,
+		CreatedAt:            appVersion.CreatedAt,
+		UpdatedAt:            appVersion.UpdatedAt,
+	}
+}
 
 const (
 	MESSAGE_SUCCESS_CREATE_APP_VERSION = "App version creada correctamente"
