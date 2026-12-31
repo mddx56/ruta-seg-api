@@ -197,6 +197,7 @@ type (
 		Online        bool      `json:"online"`
 		Movement      string    `json:"movement"`
 		GPS           string    `json:"gps"`
+		ComputedAt    time.Time `json:"computed_at"`
 	}
 
 	CategorizedDevicesResponse = []CategorizedDevice

@@ -534,21 +534,26 @@ func (s *deviceService) Export(ctx context.Context, includeDisabled bool) ([]dto
 }
 
 func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string, isAdmin bool) (dto.CategorizedDevicesResponse, error) {
+	// Se sella antes de leer: un evento en vivo posterior debe ganarle a esta foto.
+	now := time.Now()
 	rows, err := s.repo.GetDevicesWithLastPosition(ctx, userID, isAdmin)
 	if err != nil {
 		return dto.CategorizedDevicesResponse{}, err
 	}
 
-	now := time.Now()
 	result := make(dto.CategorizedDevicesResponse, 0, len(rows))
 
 	lastSeenByIMEI := map[string]time.Time{}
+	ignitionByIMEI := map[string]bool{}
 	if s.presence != nil {
 		imeis := make([]string, len(rows))
 		for index, row := range rows {
 			imeis[index] = row.IMEI
 		}
 		lastSeenByIMEI = s.presence.LastSeen(ctx, imeis)
+		if ignitionByIMEI, err = s.presence.Ignitions(ctx, imeis); err != nil {
+			log.Printf("[device] error leyendo el encendido, se usa el de la última ubicación: %v", err)
+		}
 	}
 
 	for _, row := range rows {
@@ -581,6 +586,10 @@ func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string
 					clockAdjusted = val
 				}
 			}
+		}
+
+		if latest, ok := ignitionByIMEI[row.IMEI]; ok {
+			ignition = &latest
 		}
 
 		// Dereference nullable position fields safely
@@ -636,6 +645,7 @@ func (s *deviceService) GetCategorizedDevices(ctx context.Context, userID string
 			Online:        state.Online,
 			Movement:      state.Movement,
 			GPS:           state.GPS,
+			ComputedAt:    now,
 		})
 	}
 
