@@ -68,38 +68,41 @@ func (c Config) Compute(in Input) Result {
 		lastSeen = in.PositionServerTime
 	}
 
-	result := Result{LastSeen: lastSeen, GPS: gpsState(in)}
+	result := Result{LastSeen: lastSeen, GPS: GPSState(in.GPSFixed, in.ClockAdjusted)}
 	result.Online = !lastSeen.IsZero() && in.Now.Sub(lastSeen) <= c.OfflineAfter
+
+	atRest := CategoryParked
+	if in.Ignition != nil && *in.Ignition {
+		atRest = CategoryIdling
+	}
 
 	switch {
 	case in.PositionServerTime.IsZero() || in.Now.Sub(in.PositionServerTime) > c.FreshPositionWithin:
 		result.Movement = MovementNoPosition
 	case in.Speed > movingSpeedKmh:
 		result.Movement = CategoryLive
-	case in.Ignition != nil && *in.Ignition:
-		result.Movement = CategoryIdling
 	default:
-		result.Movement = CategoryParked
+		result.Movement = atRest
 	}
 
 	switch {
 	case !result.Online:
 		result.Category = CategoryOffline
 	case result.Movement == MovementNoPosition:
-		result.Category = CategoryParked
+		result.Category = atRest
 	default:
 		result.Category = result.Movement
 	}
 	return result
 }
 
-func gpsState(in Input) string {
+func GPSState(fixed *bool, clockAdjusted bool) string {
 	switch {
-	case in.ClockAdjusted:
+	case clockAdjusted:
 		return GPSClockAdjusted
-	case in.GPSFixed == nil:
+	case fixed == nil:
 		return GPSUnknown
-	case *in.GPSFixed:
+	case *fixed:
 		return GPSFix
 	default:
 		return GPSNoFix
