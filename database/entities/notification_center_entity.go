@@ -41,6 +41,17 @@ type NotificationType struct {
 	Timestamp
 }
 
+// EnabledFor es la única regla de "¿este usuario recibe este aviso?"; preference es nil si nunca la cambió.
+func (t NotificationType) EnabledFor(preference *NotificationPreference) bool {
+	if t.Mandatory {
+		return true
+	}
+	if preference == nil {
+		return t.DefaultEnabled
+	}
+	return preference.Enabled
+}
+
 func (NotificationType) TableName() string {
 	return "notification_types"
 }

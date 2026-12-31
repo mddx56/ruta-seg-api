@@ -159,17 +159,13 @@ func (s *notificationService) FindMyPreferences(ctx context.Context, userID uuid
 	if err != nil {
 		return nil, err
 	}
-	enabledByType := make(map[uuid.UUID]bool, len(preferences))
-	for _, preference := range preferences {
-		enabledByType[preference.NotificationTypeID] = preference.Enabled
+	preferenceByType := make(map[uuid.UUID]*entities.NotificationPreference, len(preferences))
+	for i := range preferences {
+		preferenceByType[preferences[i].NotificationTypeID] = &preferences[i]
 	}
 
 	responses := make([]dto.PreferenceResponse, 0, len(types))
 	for _, notificationType := range types {
-		enabled, hasPreference := enabledByType[notificationType.ID]
-		if !hasPreference {
-			enabled = notificationType.DefaultEnabled
-		}
 		responses = append(responses, dto.PreferenceResponse{
 			NotificationTypeID: notificationType.ID,
 			Code:               notificationType.Code,
@@ -177,7 +173,7 @@ func (s *notificationService) FindMyPreferences(ctx context.Context, userID uuid
 			Description:        notificationType.Description,
 			Level:              notificationType.Level,
 			Mandatory:          notificationType.Mandatory,
-			Enabled:            enabled || notificationType.Mandatory,
+			Enabled:            notificationType.EnabledFor(preferenceByType[notificationType.ID]),
 		})
 	}
 	return responses, nil
@@ -355,10 +351,7 @@ func (s *notificationService) isEnabledFor(ctx context.Context, userID uuid.UUID
 	if err != nil {
 		return false, err
 	}
-	if preference == nil {
-		return notificationType.DefaultEnabled, nil
-	}
-	return preference.Enabled, nil
+	return notificationType.EnabledFor(preference), nil
 }
 
 func (s *notificationService) sendPush(ctx context.Context, input dto.NotifyInput, notificationType entities.NotificationType) error {
