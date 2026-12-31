@@ -2,7 +2,6 @@ package grpc_handler
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"time"
 
@@ -40,29 +39,6 @@ func NewPositionGRPCHandler(s service.PositionService, wsSvc providerWS.Websocke
 	}
 }
 
-type broadcastAttrs struct {
-	battery    *float64
-	ignition   *bool
-	satellites *int
-}
-
-func extractBroadcastAttributes(raw *string) broadcastAttrs {
-	if raw == nil {
-		return broadcastAttrs{}
-	}
-	attrs := struct {
-		Battery    *float64 `json:"battery"`
-		Ignition   *bool    `json:"ignition"`
-		Satellites *int     `json:"satellites"`
-	}{}
-	_ = json.Unmarshal([]byte(*raw), &attrs)
-	return broadcastAttrs{
-		battery:    attrs.Battery,
-		ignition:   attrs.Ignition,
-		satellites: attrs.Satellites,
-	}
-}
-
 func (h *PositionGRPCHandler) SavePosition(ctx context.Context, req *pb.SavePositionRequest) (*pb.SavePositionResponse, error) {
 	// Parse attributes from string to *string if not empty
 	var attributes *string
@@ -92,7 +68,7 @@ func (h *PositionGRPCHandler) SavePosition(ctx context.Context, req *pb.SavePosi
 		}, nil
 	}
 
-	h.broadcastAndEvaluate(req.Imei, attributes, result)
+	h.broadcastAndEvaluate(req.Imei, result)
 
 	return &pb.SavePositionResponse{
 		Success: true,
@@ -101,7 +77,7 @@ func (h *PositionGRPCHandler) SavePosition(ctx context.Context, req *pb.SavePosi
 }
 
 // broadcastAndEvaluate resuelve el dueño (con caché) y notifica en background, sin demorar la respuesta gRPC.
-func (h *PositionGRPCHandler) broadcastAndEvaluate(imei string, attributes *string, result dto.PositionResponse) {
+func (h *PositionGRPCHandler) broadcastAndEvaluate(imei string, result dto.PositionResponse) {
 	if h.wsService == nil && h.lapService == nil && h.alarms == nil {
 		return
 	}
@@ -117,20 +93,7 @@ func (h *PositionGRPCHandler) broadcastAndEvaluate(imei string, attributes *stri
 				userIDs = []string{owner.UserID}
 				vehicleID = owner.VehicleID.String()
 			}
-			parsedAttrs := extractBroadcastAttributes(attributes)
-			h.wsService.BroadcastPosition(owner.TenantText(), userIDs, providerWS.DevicePositionData{
-				IMEI:       result.Imei,
-				VehicleID:  vehicleID,
-				Latitude:   result.Latitude,
-				Longitude:  result.Longitude,
-				Speed:      result.Speed,
-				Course:     result.Course,
-				DeviceTime: result.DeviceTime,
-				ServerTime: result.ServerTime,
-				Battery:    parsedAttrs.battery,
-				Ignition:   parsedAttrs.ignition,
-				Satellites: parsedAttrs.satellites,
-			})
+			h.wsService.BroadcastPosition(owner.TenantText(), userIDs, service.BuildBroadcastData(result, vehicleID))
 		}
 
 		if found && h.alarms != nil {

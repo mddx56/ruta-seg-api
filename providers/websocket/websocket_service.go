@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/pkg/tenant"
+	"github.com/Caknoooo/go-gin-clean-starter/providers/devicestate"
 	redisProvider "github.com/Caknoooo/go-gin-clean-starter/providers/redis"
 )
 
@@ -29,14 +30,16 @@ type websocketService struct {
 	broadcastMu       sync.Mutex
 	lastBroadcastByID map[string]time.Time // acotado por cantidad de IMEIs de la flota, no por conexiones
 
-	liveness redisProvider.DeviceLivenessCache // nil si Redis no está disponible
+	liveness    redisProvider.DeviceLivenessCache // nil si Redis no está disponible
+	stateConfig devicestate.Config
 }
 
-func NewWebsocketService(hub *Hub, liveness redisProvider.DeviceLivenessCache) WebsocketService {
+func NewWebsocketService(hub *Hub, liveness redisProvider.DeviceLivenessCache, stateConfig devicestate.Config) WebsocketService {
 	return &websocketService{
 		hub:               hub,
 		lastBroadcastByID: make(map[string]time.Time),
 		liveness:          liveness,
+		stateConfig:       stateConfig,
 	}
 }
 

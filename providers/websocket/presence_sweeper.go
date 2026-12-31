@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/Caknoooo/go-gin-clean-starter/providers/devicestate"
@@ -26,9 +28,24 @@ type DeviceOwnerInfo struct {
 // DeviceOwnerLookup resuelve el dueño de un IMEI (con caché y fallback a la base de datos).
 type DeviceOwnerLookup func(ctx context.Context, imei string) (DeviceOwnerInfo, bool)
 
-// StartPresenceSweeper revisa cada 5 s el último momento en que cada IMEI envió cualquier trama
-// y publica DEVICE_UPDATED cuando cambia entre online y offline. Reemplaza al detector basado en
-// notificaciones de Redis: tras reiniciar la API o Redis, el primer barrido deja todo correcto.
+// deviceStatus es lo que el barrido compara para saber si debe avisar un cambio.
+type deviceStatus struct {
+	category      string
+	ignitionKnown bool
+	ignitionOn    bool
+}
+
+func statusOf(data DevicePositionData) deviceStatus {
+	return deviceStatus{
+		category:      data.Category,
+		ignitionKnown: data.Ignition != nil,
+		ignitionOn:    data.Ignition != nil && *data.Ignition,
+	}
+}
+
+// StartPresenceSweeper recalcula cada 5 s el estado de cada IMEI y publica DEVICE_UPDATED cuando
+// cambia la categoría o el encendido. El primer barrido compara contra el último evento guardado,
+// así que tras reiniciar la API o Redis deja todo correcto.
 func StartPresenceSweeper(
 	ctx context.Context,
 	redisSvc redisProvider.RedisService,
@@ -39,7 +56,7 @@ func StartPresenceSweeper(
 	config devicestate.Config,
 ) {
 	instanceID := uuid.NewString()
-	knownOnline := make(map[string]bool)
+	knownStatus := make(map[string]deviceStatus)
 
 	go func() {
 		ticker := time.NewTicker(presenceSweepInterval)
@@ -51,10 +68,10 @@ func StartPresenceSweeper(
 				return
 			case <-ticker.C:
 				if !holdsSweeperLock(ctx, redisSvc, instanceID) {
-					clear(knownOnline)
+					clear(knownStatus)
 					continue
 				}
-				sweepPresence(ctx, presence, liveness, lookupOwner, hub, config, knownOnline)
+				sweepPresence(ctx, presence, liveness, lookupOwner, hub, config, knownStatus)
 			}
 		}
 	}()
@@ -84,55 +101,63 @@ func sweepPresence(
 	lookupOwner DeviceOwnerLookup,
 	hub *Hub,
 	config devicestate.Config,
-	knownOnline map[string]bool,
+	knownStatus map[string]deviceStatus,
 ) {
+	// Se sella antes de leer: un evento en vivo posterior debe ganarle a este barrido.
+	now := time.Now()
 	lastSeenByIMEI, err := presence.All(ctx)
 	if err != nil {
 		log.Printf("[presence-sweeper] error leyendo last_seen: %v", err)
 		return
 	}
+	imeis := slices.Collect(maps.Keys(lastSeenByIMEI))
 
-	now := time.Now()
-	for imei, lastSeen := range lastSeenByIMEI {
-		online := now.Sub(lastSeen) <= config.OfflineAfter
-		previous, seen := knownOnline[imei]
-		knownOnline[imei] = online
-		if !seen || previous == online {
+	ignitions, err := presence.Ignitions(ctx, imeis)
+	if err != nil {
+		log.Printf("[presence-sweeper] error leyendo el encendido: %v", err)
+		return
+	}
+	payloads, err := liveness.LastEventPayloads(ctx, imeis)
+	if err != nil {
+		log.Printf("[presence-sweeper] error leyendo los últimos eventos: %v", err)
+		return
+	}
+
+	for imei, payload := range payloads {
+		var event DevicePositionEvent
+		if err := json.Unmarshal(payload, &event); err != nil {
+			log.Printf("[presence-sweeper] snapshot inválido para %s: %v", imei, err)
 			continue
 		}
-		publishPresenceChange(ctx, liveness, lookupOwner, hub, imei, online)
+
+		previous, seen := knownStatus[imei]
+		if !seen {
+			previous = statusOf(event.Data)
+		}
+		if ignition, ok := ignitions[imei]; ok {
+			event.Data.Ignition = &ignition
+		}
+		event.Data.applyState(config, now, lastSeenByIMEI[imei])
+
+		current := statusOf(event.Data)
+		knownStatus[imei] = current
+		if current != previous {
+			publishStateChange(ctx, lookupOwner, hub, event)
+		}
 	}
 }
 
-func publishPresenceChange(ctx context.Context, liveness redisProvider.DeviceLivenessCache, lookupOwner DeviceOwnerLookup, hub *Hub, imei string, online bool) {
-	lastPayload, ok := liveness.GetLastEventPayload(ctx, imei)
-	if !ok {
-		log.Printf("[presence-sweeper] %s cambió a online=%v pero no tiene snapshot de posición", imei, online)
+func publishStateChange(ctx context.Context, lookupOwner DeviceOwnerLookup, hub *Hub, event DevicePositionEvent) {
+	imei := event.Data.IMEI
+	owner, found := lookupOwner(ctx, imei)
+	if !found || owner.TenantID == "" {
+		log.Printf("[presence-sweeper] %s cambió a %s pero no se resolvió su dueño o tenant; el evento no llegará a nadie", imei, event.Data.Category)
 		return
-	}
-
-	var event DevicePositionEvent
-	if err := json.Unmarshal(lastPayload, &event); err != nil {
-		log.Printf("[presence-sweeper] snapshot inválido para %s: %v", imei, err)
-		return
-	}
-
-	event.Data.Online = online
-	if online {
-		event.Data.Category = devicestate.CategoryParked
-	} else {
-		event.Data.Category = devicestate.CategoryOffline
 	}
 
 	payload, err := json.Marshal(event)
 	if err != nil {
 		log.Printf("[presence-sweeper] error serializando evento de %s: %v", imei, err)
-		return
-	}
-
-	owner, found := lookupOwner(ctx, imei)
-	if !found || owner.TenantID == "" {
-		log.Printf("[presence-sweeper] %s cambió a online=%v pero no se resolvió su dueño o tenant; el evento no llegará a nadie", imei, online)
 		return
 	}
 

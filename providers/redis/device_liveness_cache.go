@@ -11,14 +11,14 @@ const (
 	// deviceSnapshotTTL solo evita que queden claves huérfanas de dispositivos
 	// dados de baja; el snapshot se sobreescribe en cada posición mientras el
 	// dispositivo siga activo.
-	deviceSnapshotTTL = 24 * time.Hour
+	deviceSnapshotTTL = 30 * 24 * time.Hour
 )
 
 // DeviceLivenessCache guarda el último payload DEVICE_UPDATED enviado de cada IMEI, para que el
 // barrido de presencia (providers/websocket/presence_sweeper.go) lo reenvíe con el estado nuevo.
 type DeviceLivenessCache interface {
 	Touch(ctx context.Context, imei string, lastEventPayload []byte) error
-	GetLastEventPayload(ctx context.Context, imei string) ([]byte, bool)
+	LastEventPayloads(ctx context.Context, imeis []string) (map[string][]byte, error)
 }
 
 type deviceLivenessCache struct {
@@ -35,10 +35,24 @@ func (c *deviceLivenessCache) Touch(ctx context.Context, imei string, lastEventP
 	return c.redis.Set(ctx, deviceSnapshotKey(imei), string(lastEventPayload), deviceSnapshotTTL)
 }
 
-func (c *deviceLivenessCache) GetLastEventPayload(ctx context.Context, imei string) ([]byte, bool) {
-	val, err := c.redis.Get(ctx, deviceSnapshotKey(imei))
-	if err != nil {
-		return nil, false
+func (c *deviceLivenessCache) LastEventPayloads(ctx context.Context, imeis []string) (map[string][]byte, error) {
+	result := make(map[string][]byte, len(imeis))
+	if len(imeis) == 0 {
+		return result, nil
 	}
-	return []byte(val), true
+
+	keys := make([]string, len(imeis))
+	for index, imei := range imeis {
+		keys[index] = deviceSnapshotKey(imei)
+	}
+	values, err := c.redis.Client().MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, err
+	}
+	for index, value := range values {
+		if payload, ok := value.(string); ok {
+			result[imeis[index]] = []byte(payload)
+		}
+	}
+	return result, nil
 }

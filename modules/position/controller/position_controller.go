@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"net/http"
 	"strconv"
@@ -104,20 +103,7 @@ func (c *positionController) broadcastAndEvaluate(ctx context.Context, req dto.P
 				userIDs = []string{owner.UserID}
 				vehicleID = owner.VehicleID.String()
 			}
-			parsedAttrs := extractBroadcastAttributes(req.Attributes)
-			c.wsService.BroadcastPosition(owner.TenantText(), userIDs, providerWS.DevicePositionData{
-				IMEI:       result.Imei,
-				VehicleID:  vehicleID,
-				Latitude:   result.Latitude,
-				Longitude:  result.Longitude,
-				Speed:      result.Speed,
-				Course:     result.Course,
-				DeviceTime: result.DeviceTime,
-				ServerTime: result.ServerTime,
-				Battery:    parsedAttrs.battery,
-				Ignition:   parsedAttrs.ignition,
-				Satellites: parsedAttrs.satellites,
-			})
+			c.wsService.BroadcastPosition(owner.TenantText(), userIDs, service.BuildBroadcastData(result, vehicleID))
 		}
 
 		if found && c.lapService != nil {
@@ -127,29 +113,6 @@ func (c *positionController) broadcastAndEvaluate(ctx context.Context, req dto.P
 			}
 		}
 	}()
-}
-
-type broadcastAttrs struct {
-	battery    *float64
-	ignition   *bool
-	satellites *int
-}
-
-func extractBroadcastAttributes(raw *string) broadcastAttrs {
-	if raw == nil {
-		return broadcastAttrs{}
-	}
-	attrs := struct {
-		Battery    *float64 `json:"battery"`
-		Ignition   *bool    `json:"ignition"`
-		Satellites *int     `json:"satellites"`
-	}{}
-	_ = json.Unmarshal([]byte(*raw), &attrs)
-	return broadcastAttrs{
-		battery:    attrs.Battery,
-		ignition:   attrs.Ignition,
-		satellites: attrs.Satellites,
-	}
 }
 
 // GetPositionByID godoc

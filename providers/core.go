@@ -107,7 +107,8 @@ func RegisterDependencies(injector *do.Injector) {
 			liveness = redisProvider.NewDeviceLivenessCache(redisSvc)
 		}
 
-		wsService := websocket.NewWebsocketService(hub, liveness)
+		stateConfig := devicestate.LoadConfig()
+		wsService := websocket.NewWebsocketService(hub, liveness, stateConfig)
 		// Run hub in background
 		go wsService.RunHub()
 
@@ -116,13 +117,13 @@ func RegisterDependencies(injector *do.Injector) {
 		if redisErr == nil {
 			go websocket.StartRouteEventSubscriber(context.Background(), redisSvc, hub)
 
-			// Barrido de presencia: publica online/offline según la última trama de cada IMEI.
+			// Barrido de presencia: publica los cambios de estado de cada IMEI.
 			ownerResolver := positionService.NewDeviceOwnerResolver(do.MustInvokeNamed[*gorm.DB](i, constants.DB), redisProvider.NewDeviceOwnerCache(redisSvc))
 			lookupOwner := func(ctx context.Context, imei string) (websocket.DeviceOwnerInfo, bool) {
 				owner, found := ownerResolver.Resolve(ctx, imei)
 				return websocket.DeviceOwnerInfo{UserID: owner.UserID, VehicleID: owner.VehicleID.String(), TenantID: owner.TenantText()}, found
 			}
-			go websocket.StartPresenceSweeper(context.Background(), redisSvc, redisProvider.NewDevicePresence(redisSvc), liveness, lookupOwner, hub, devicestate.LoadConfig())
+			go websocket.StartPresenceSweeper(context.Background(), redisSvc, redisProvider.NewDevicePresence(redisSvc), liveness, lookupOwner, hub, stateConfig)
 		}
 
 		return wsService, nil

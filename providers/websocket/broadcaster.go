@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log"
 	"time"
+
+	"github.com/Caknoooo/go-gin-clean-starter/providers/devicestate"
 )
 
 type DevicePositionEvent struct {
@@ -26,13 +28,31 @@ type DevicePositionData struct {
 	Satellites *int      `json:"satellites,omitempty"`
 	Category   string    `json:"category"`
 	Online     bool      `json:"online"`
+	LastSeen   time.Time `json:"last_seen"`
+	Movement   string    `json:"movement"`
+	GPS        string    `json:"gps,omitempty"`
+	ComputedAt time.Time `json:"computed_at"`
+}
+
+func (d *DevicePositionData) applyState(config devicestate.Config, now, lastSeen time.Time) {
+	state := config.Compute(devicestate.Input{
+		Now:                now,
+		LastSeen:           lastSeen,
+		PositionServerTime: d.ServerTime,
+		Speed:              d.Speed,
+		Ignition:           d.Ignition,
+	})
+	d.Category = state.Category
+	d.Online = state.Online
+	d.LastSeen = state.LastSeen
+	d.Movement = state.Movement
+	d.ComputedAt = now
 }
 
 const broadcastThrottleWindow = 3 * time.Second
 
 func (s *websocketService) BroadcastPosition(tenantID string, userIDs []string, data DevicePositionData) {
-	data.Category = resolveCategory(data.Speed, data.Ignition)
-	data.Online = true
+	data.applyState(s.stateConfig, time.Now(), data.ServerTime)
 
 	event := DevicePositionEvent{
 		Event: "DEVICE_UPDATED",
@@ -84,16 +104,4 @@ func (s *websocketService) allowBroadcast(imei string) bool {
 	}
 	s.lastBroadcastByID[imei] = now
 	return true
-}
-
-func resolveCategory(speed int, ignition *bool) string {
-	const minMovingSpeed = 5
-
-	if speed > minMovingSpeed {
-		return "live"
-	}
-	if ignition != nil && *ignition {
-		return "idling"
-	}
-	return "parked"
 }
