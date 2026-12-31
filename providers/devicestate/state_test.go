@@ -9,7 +9,7 @@ func TestCompute(t *testing.T) {
 	config := Config{OfflineAfter: 400 * time.Second, FreshPositionWithin: 60 * time.Second}
 	now := time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC)
 	ago := func(seconds int) time.Time { return now.Add(-time.Duration(seconds) * time.Second) }
-	on := true
+	on, off := true, false
 
 	cases := []struct {
 		name         string
@@ -23,6 +23,10 @@ func TestCompute(t *testing.T) {
 		{"estacionado", Input{LastSeen: ago(5), PositionServerTime: ago(5)}, true, CategoryParked, CategoryParked},
 		{"solo latidos recientes", Input{LastSeen: ago(30), PositionServerTime: ago(300)}, true, CategoryParked, MovementNoPosition},
 		{"latido cada 180 s sigue online", Input{LastSeen: ago(179), PositionServerTime: ago(900)}, true, CategoryParked, MovementNoPosition},
+		{"solo latidos con motor encendido", Input{LastSeen: ago(30), PositionServerTime: ago(300), Speed: 40, Ignition: &on}, true, CategoryIdling, MovementNoPosition},
+		{"solo latidos con motor apagado hace 7 días", Input{LastSeen: ago(30), PositionServerTime: ago(7 * 24 * 3600), Ignition: &off}, true, CategoryParked, MovementNoPosition},
+		{"conectado sin ubicación nunca", Input{LastSeen: ago(30), Ignition: &off}, true, CategoryParked, MovementNoPosition},
+		{"sin señal con motor encendido", Input{LastSeen: ago(420), PositionServerTime: ago(420), Ignition: &on}, false, CategoryOffline, MovementNoPosition},
 		{"sin señal 7 minutos", Input{LastSeen: ago(420), PositionServerTime: ago(420)}, false, CategoryOffline, MovementNoPosition},
 		{"nunca visto", Input{}, false, CategoryOffline, MovementNoPosition},
 		{"sin last_seen usa la posición", Input{PositionServerTime: ago(10), Speed: 20}, true, CategoryLive, CategoryLive},
